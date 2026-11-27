@@ -12,9 +12,8 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Background scheduled service that periodically queries for PENDING reservations
- * whose hold TTL has expired, marks them as EXPIRED, and releases their seats back
- * to AVAILABLE using the exact pessimistic-locking releaseSeat() code path.
+ * Periodically finds PENDING reservations past their expiry, marks them EXPIRED and
+ * releases their seats.
  */
 @Service
 @RequiredArgsConstructor
@@ -36,7 +35,7 @@ public class HoldExpirySweepService {
 
         for (Reservation reservation : expiredHolds) {
             try {
-                // Each expiration executes in an isolated, atomic @Transactional boundary on ReservationService
+                // One transaction per reservation, so a failure only affects that one.
                 reservationService.expireReservationAndReleaseSeat(reservation.getId());
             } catch (Exception ex) {
                 log.error("Failed to expire reservation {}: {}", reservation.getId(), ex.getMessage(), ex);

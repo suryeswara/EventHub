@@ -1,84 +1,90 @@
-# seat-reserve
+# EventHub (seat-reserve)
 
-A backend system that lets customers hold and book event seats without ever
-double-booking the same seat — even under concurrent load.
+An event booking app where attendees pick their own seat and two people can never end up with the same one. It has a server-rendered web UI (Thymeleaf) and a JSON REST API on top of the same services.
 
-## The problem this solves
+## What it does
 
-When N users click "reserve" on the same seat within milliseconds of each
-other, a naive read-then-write implementation lets more than one succeed.
-This project proves, with a real concurrent test against Postgres, that
-exactly one request wins and the rest are cleanly rejected with `409`.
+- Organizers create events, add sessions, and lay out the seats for each session. They can see who registered and booked what, get notified when customers register, request seats or book, and delete their own events.
+- Events that are over are deleted automatically (see `eventhub.cleanup.*` below).
+- Customers and organizers each have a profile page with their details, a few account figures and password change.
+- Attendees register for an event, choose a seat on the seat map, and pay within the hold window.
+- A held seat is kept for 5 minutes, and nothing is booked until payment succeeds. After that a background job releases it.
+- Attendees can hold several seats of one session in one step and pay for all of them with a single charge.
+- Attendees get in-app notifications, and a ticket email is generated after payment.
+- The UI has a light and a dark theme (toggle in the header, follows the system setting by default).
 
-See `src/test/java/com/seatreserve/reservation/ConcurrentSeatHoldTest.java`
-for the proof: 20 threads race for one seat via Testcontainers-backed
-Postgres; the test asserts exactly 1 success and 19 conflicts.
+Payments go through a simulated gateway (configurable delay and failure rate). No real card is charged.
 
-## Architecture decisions (and why)
+## Pages
 
-**Pessimistic DB locking (`SELECT ... FOR UPDATE`), not Redis distributed
-locks or optimistic locking, for the seat-hold critical section.**
-The hold operation is short-lived and single-database-scoped. Pessimistic
-locking lets the second concurrent request block, then see accurate
-up-to-date state and fail cleanly — versus optimistic locking, which would
-let it race ahead and fail only at commit time, or Redis locks, which add
-an extra network hop and failure mode for a problem the database already
-solves natively. If this system needed to scale across many app instances
-hitting a sharded/distributed datastore, that's the specific point I'd
-revisit this decision and reach for Redis or a dedicated lock service.
+| Path | Who | What |
+|---|---|---|
+| `/events` | everyone | Upcoming and past events, with search |
+| `/events/{id}` | everyone | Event details, schedule, registration |
+| `/sessions/{id}` | everyone | Live seat map; customers tick one or more seats and hold them together |
+| `/reservations/checkout/{sessionId}` | customer | One checkout for every seat held in the session: countdown, remove a seat, pay once or release all |
+| `/reservations/{id}/confirm` | customer | Checkout for a single held seat (older link, still works) |
+| `/reservations/my` | customer | Tickets, holds waiting for payment, expired holds |
+| `/notifications` | signed in | Registration, hold and payment updates. Opening the page marks them read |
+| `/organizer/events` | organizer | Events you run, with registrations, seats booked and revenue |
+| `/organizer/events/{id}/bookings` | organizer | Registered customers, the seats each booked, seats on hold, amount paid |
+| `/organizer/events/{id}/delete` | organizer | Confirmation page, then deletes the event and everything under it |
+| `/profile` | signed in | Name, phone, organization (organizers), account figures, change password |
+| `/organizer/events/new`, `/events/{id}/sessions/new`, `/sessions/{id}/seats/generate` | organizer | Create an event, add a session, generate seats |
 
-**Redis is used only for hold-expiry TTL bookkeeping, not for locking.**
-Keeps the two concerns — mutual exclusion and time-based expiry — cleanly
-separated rather than overloading one tool for both.
+The REST API lives under `/api/v1`. Swagger UI is at `/swagger-ui.html`.
 
-**Modular monolith, not microservices.** At this scale (a single write
-path guarded by one table's row locks), splitting into services would add
-network calls and distributed-transaction complexity without solving any
-real bottleneck. Package boundaries (`event`, `seat`, `reservation`,
-`user`, `security`) keep the codebase modular enough to extract a service
-later if load ever genuinely demands it.
+## How double booking is prevented
 
-**DTOs are never entities.** Controllers only ever see `ReservationDtos`
-records, never the JPA `Reservation`/`Seat` entities directly — prevents
-lazy-loading exceptions and accidental persistence-layer leakage into the
-API contract.
+Holding a seat reads the seat row with `SELECT ... FOR UPDATE`. When several requests race for the same seat, Postgres makes the later ones wait. By the time they read the row it is already `HELD`, so they fail with a conflict instead of acting on stale data.
 
-**Errors follow RFC 9457** (`ProblemDetail` + `GlobalExceptionHandler`) —
-every error response is machine-parseable with a stable `type` URI.
+I chose a database row lock over optimistic locking or a Redis lock because the critical section is one short transaction on one table. Optimistic locking would let the losing request do all its work and fail at commit. A Redis lock would add a network hop and a new failure mode for something Postgres already does.
+
+`ConcurrentSeatHoldTest` runs 20 threads at one seat against a real Postgres container and asserts exactly one winner and 19 conflicts. `ConcurrentGeneratedSeatHoldTest` does the same for seats created by the generator.
 
 ## Stack
 
-Spring Boot 3.3 / Java 21, Spring Data JPA, PostgreSQL, Flyway, Redis
-(TTL only), Spring Security + JWT, Testcontainers, JUnit 5.
+Java 21, Spring Boot 3.3, Spring MVC with Thymeleaf, Spring Security (form login for pages, JWT for `/api`), Spring Data JPA, PostgreSQL, Flyway, springdoc-openapi, JUnit 5 and Testcontainers.
 
-## Running locally
+Redis is in the dependencies and `docker-compose.yml`, but the application code does not use it yet.
 
-```bash
-docker-compose up -d          # Postgres + Redis
-./mvnw spring-boot:run        # Flyway migrates on startup
-```
-
-## Running tests
+## Run it
 
 ```bash
-./mvnw test                   # includes Testcontainers-backed integration tests
+docker compose up -d          # Postgres on localhost:5433, Redis on 6379
+./mvnw spring-boot:run        # Flyway creates the schema and, in the dev profile, seeds demo data
 ```
 
-## Project status / roadmap
+Open http://localhost:8080. In the dev profile the sign-in page lists the demo accounts.
 
-- [x] Baseline schema (Flyway `V1`)
-- [x] Domain entities + repositories
-- [x] Seat-hold concurrency logic + proof test
-- [x] RFC 9457 error handling
-- [ ] Confirm/cancel idempotency hardening + scheduled expiry sweep (Days 8-9)
-- [ ] JWT auth + role-based access (Days 10-11)
-- [ ] Pagination/filtering on seat listing, Docker packaging (Days 12-13)
+Build a jar with `./mvnw clean package -DskipTests` and run `java -jar target/seat-reserve-0.1.0.jar`.
 
-Full roadmap and day-by-day plan tracked separately during development.
+## Configuration
 
-mvn clean package -DskipTests
-java -jar target/seat-reserve-0.1.0.jar
+| Property | Default | Purpose |
+|---|---|---|
+| `reservation.hold-ttl-seconds` | `300` | How long a held seat is kept |
+| `reservation.sweep-interval-ms` | `30000` | How often expired holds are released |
+| `reservation.max-seats-per-booking` | `8` | Most seats one user can hold at the same time |
+| `eventhub.timezone` | `UTC` | Zone for displayed times and for the date fields on organizer forms |
+| `eventhub.cleanup.enabled` | `true` | Delete events once they are over |
+| `eventhub.cleanup.retention-days` | `1` | Days to keep an event after its last session ended (`0` deletes right away) |
+| `eventhub.cleanup.interval-ms` | `3600000` | How often finished events are looked for |
+| `payment.gateway.delay-ms` / `failure-rate` | `500` / `0.1` | Simulated gateway latency and decline rate |
+| `jwt.secret` | dev value | Change it outside local development |
 
-mvn spring-boot:run
+## Tests
 
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
+```bash
+./mvnw test
+```
+
+The integration tests expect Postgres on `localhost:5433` (database `seatreserve_test`). The concurrency tests start their own containers, so Docker must be running.
+
+## Notes
+
+- Deleting an event, by hand or through the cleanup, also deletes its bookings and payments. Customers lose those tickets from their reservations page. Registered customers are notified when an upcoming event is deleted by its organizer; cleanup of finished events does not notify.
+- The theme is black, white and gold (Playfair Display for headings, Inter for text), with a light and a dark mode.
+- Never edit an existing file in `src/main/resources/db/migration`. Flyway checksums them, so change the schema with a new `V<n>__...sql` file.
+- JSON errors follow RFC 9457 and apply only to `@RestController` classes. Page controllers render `templates/error/*.html` instead.
+- More detail: `docs/logging.md` for logging and `dockersetup.md` for Docker on Windows.

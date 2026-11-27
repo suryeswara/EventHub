@@ -14,10 +14,9 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("seat-reserve API")
-                        .description("Multi-tenant event seat reservation system. "
-                                + "Core guarantee: concurrent hold requests for the same seat "
-                                + "never result in a double booking (see SeatRepository.findByIdForUpdate "
-                                + "and ReservationService.holdSeat for the locking strategy).")
+                        .description("Event seat reservation. Concurrent hold requests for the same seat "
+                                + "never double-book it; see ReservationService.holdSeat and "
+                                + "SeatRepository.findByIdForUpdate.")
                         .version("v0.1.0")
                         .contact(new Contact().name("seat-reserve")));
     }

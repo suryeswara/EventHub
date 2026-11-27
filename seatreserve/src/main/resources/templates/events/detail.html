@@ -3,131 +3,115 @@
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title th:text="${event.name + ' — EventHub'}">Event Details — EventHub</title>
+    <title th:text="${event.name} + ' · EventHub'">Event · EventHub</title>
 </head>
 <body>
 <div th:fragment="content">
-    <div style="margin-bottom: 1.5rem;">
-        <a th:href="@{/events}" style="color: var(--text-muted); font-size: 0.9rem;">&larr; Back to all events</a>
-    </div>
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a th:href="@{/events}">Events</a> <span>/</span> <span th:text="${event.name}">Event</span>
+    </nav>
 
-    <!-- Event Hero Card -->
-    <div class="card" style="margin-bottom: 2.5rem; position: relative; overflow: hidden;">
-        <div style="position: absolute; top: 0; left: 0; width: 100%; height: 4px; background: linear-gradient(90deg, var(--primary), var(--accent-purple));"></div>
-        
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1.5rem;">
-            <div>
-                <span class="brand-badge" style="margin-bottom: 0.5rem; display: inline-block;">Conference</span>
-                <h1 th:text="${event.name}" style="font-size: 2.5rem; margin: 0.25rem 0 1rem;">DevCon 2026</h1>
-                
-                <div class="event-meta" style="font-size: 1rem; margin: 0;">
-                    <div class="event-meta-item">
-                        <span>📍 Venue:</span>
-                        <strong th:text="${event.venue}" style="color: #fff;">Grand Exhibition Center</strong>
-                    </div>
-                    <div class="event-meta-item">
-                        <span>📅 Date &amp; Time:</span>
-                        <span th:text="${event.startTime}">2026-10-15 09:00 UTC</span>
-                    </div>
+    <section class="card event-hero">
+        <div>
+            <span class="badge badge-amber" th:if="${@fmt.isPast(event.startTime)}">Past event</span>
+            <h1 th:text="${event.name}">Event name</h1>
+            <div class="fact-row">
+                <div class="meta"><svg class="icon"><use href="#i-calendar"/></svg><span th:text="${@fmt.dateTime(event.startTime)}">Thu 15 Oct 2026, 09:00 UTC</span></div>
+                <div class="meta"><svg class="icon"><use href="#i-pin"/></svg><span th:text="${event.venue}">Venue</span></div>
+            </div>
+            <div class="stats">
+                <div class="stat"><b th:text="${sessions.size()}">3</b><span>Sessions</span></div>
+                <div class="stat"><b th:text="${availableSeats}">40</b><span>Seats available</span></div>
+                <div class="stat"><b th:text="${totalSeats}">120</b><span>Total seats</span></div>
+            </div>
+        </div>
+
+        <aside class="side-card">
+            <div sec:authorize="isAnonymous()">
+                <h4>Join this event</h4>
+                <p>Sign in or create an account to register and choose seats.</p>
+                <div class="actions">
+                    <a th:href="@{/login}" class="btn btn-primary">Sign in</a>
+                    <a th:href="@{/register}" class="btn btn-secondary">Register</a>
                 </div>
             </div>
 
-            <!-- Attendee Registration Action Card -->
-            <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-subtle); padding: 1.25rem; border-radius: var(--radius-md); min-width: 280px; text-align: center;">
-                <h4 style="margin-bottom: 0.5rem; font-size: 1rem;">Attendee Registration</h4>
-                <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">
-                    Required before holding session seats.
-                </p>
-
-                <!-- Case 1: User is already registered -->
-                <div th:if="${isRegistered}" style="display: flex; flex-direction: column; align-items: center; gap: 0.5rem;">
-                    <div class="role-tag" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">
-                        <span>✓</span> You Are Registered
-                    </div>
-                    <small style="color: var(--text-muted);">You can reserve seats in any session below.</small>
+            <div sec:authorize="hasRole('CUSTOMER')">
+                <div th:if="${isRegistered}">
+                    <div class="status-line"><svg class="icon"><use href="#i-check"/></svg> You're registered</div>
+                    <p style="margin-top: 10px; margin-bottom: 0;">Choose a session below to pick your seat.</p>
                 </div>
-
-                <!-- Case 2: Customer logged in but NOT registered -->
-                <div th:if="${!isRegistered and #authorization.expression('hasRole(''CUSTOMER'')')}">
-                    <form th:action="@{/events/{id}/register(id=${event.id})}" method="post">
-                        <button type="submit" class="btn btn-primary btn-block">
-                            🎟️ Register for Event
-                        </button>
+                <div th:unless="${isRegistered}">
+                    <h4>Register to book seats</h4>
+                    <p>Registration is free and lets you hold seats in any session of this event.</p>
+                    <form th:action="@{/events/{id}/register(id=${event.id})}" method="post" data-once>
+                        <button type="submit" class="btn btn-primary btn-block">Register for Event</button>
                     </form>
                 </div>
+            </div>
 
-                <!-- Case 3: Anonymous user -->
-                <div sec:authorize="isAnonymous()">
-                    <a th:href="@{/login}" class="btn btn-secondary btn-block">
-                        Sign In to Register
+            <div sec:authorize="hasRole('ORGANIZER')">
+                <div th:if="${isOwner}">
+                    <h4>You organize this event</h4>
+                    <p>Add sessions, then generate seats for each one.</p>
+                    <a th:href="@{/events/{id}/sessions/new(id=${event.id})}" class="btn btn-primary btn-block">
+                        <svg class="icon"><use href="#i-plus"/></svg> Add session
                     </a>
+                    <a th:href="@{/organizer/events/{id}/bookings(id=${event.id})}" class="btn btn-secondary btn-block" style="margin-top: 8px;">
+                        <svg class="icon"><use href="#i-users"/></svg> View bookings
+                    </a>
+                    <a th:href="@{/organizer/events/{id}/delete(id=${event.id})}" class="btn btn-danger btn-block" style="margin-top: 8px;">Delete event</a>
                 </div>
-
-                <!-- Case 4: Organizer -->
-                <div sec:authorize="hasRole('ORGANIZER')">
-                    <span class="role-tag organizer">Organizer View</span>
+                <div th:unless="${isOwner}">
+                    <h4>Organizer view</h4>
+                    <p style="margin-bottom: 0;">This event belongs to another organizer, so you can look but not change it.</p>
                 </div>
             </div>
-        </div>
+        </aside>
+    </section>
+
+    <div class="section-head"><h2>Schedule</h2></div>
+
+    <div class="card empty" th:if="${sessions.isEmpty()}">
+        <h3>No sessions yet</h3>
+        <p th:if="${isOwner}">Add the first session to start taking bookings.</p>
+        <p th:unless="${isOwner}">The organizer hasn't added any sessions yet. Check back soon.</p>
+        <a th:if="${isOwner}" th:href="@{/events/{id}/sessions/new(id=${event.id})}" class="btn btn-primary">Add session</a>
     </div>
 
-    <!-- Sessions Section Header -->
-    <div class="page-header" style="margin-bottom: 1.5rem;">
-        <div>
-            <h2>Breakout Sessions &amp; Workshops</h2>
-            <p style="color: var(--text-muted); font-size: 0.95rem;">
-                Select a session to view the live interactive seat map.
-            </p>
-        </div>
-
-        <div sec:authorize="hasRole('ORGANIZER')">
-            <a th:href="@{/events/{id}/sessions/new(id=${event.id})}" class="btn btn-primary btn-sm">
-                <span>➕</span> Add Session
-            </a>
-        </div>
-    </div>
-
-    <!-- Empty Sessions State -->
-    <div th:if="${sessions == null || sessions.isEmpty()}" class="card" style="text-align: center; padding: 3rem;">
-        <h4>No sessions added to this event yet.</h4>
-        <div sec:authorize="hasRole('ORGANIZER')" style="margin-top: 1rem;">
-            <a th:href="@{/events/{id}/sessions/new(id=${event.id})}" class="btn btn-primary">Add First Session</a>
-        </div>
-    </div>
-
-    <!-- Sessions List -->
-    <div th:if="${sessions != null && !sessions.isEmpty()}" style="display: flex; flex-direction: column; gap: 1.25rem;">
-        <div th:each="sess : ${sessions}" class="card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem;">
-            <div style="max-width: 650px;">
-                <h3 th:text="${sess.title}" style="font-size: 1.25rem; margin-bottom: 0.35rem;">Opening Keynote</h3>
-                <p th:text="${sess.description}" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.75rem;">
-                    Keynote session overview.
-                </p>
-
-                <div style="display: flex; gap: 1.5rem; font-size: 0.85rem; color: var(--text-dim); flex-wrap: wrap;">
-                    <div>⏰ <span th:text="${sess.startTime}">09:00</span> &ndash; <span th:text="${sess.endTime}">10:30</span></div>
-                    <div>🪑 Total Capacity: <strong th:text="${sess.capacity}" style="color: var(--text-main);">100</strong></div>
-                    <div>💳 Price: <strong th:text="${'$' + #numbers.formatDecimal(sess.price != null ? sess.price : 0, 1, 2)}" style="color: #38bdf8;">$49.00</strong></div>
-                    <div>
-                        🟢 Available Seats: 
-                        <strong th:text="${sess.availableSeats}" style="color: var(--status-available);">85</strong>
+    <div th:each="day : ${scheduleByDay}">
+        <div class="day-label" th:text="${day.key}">Thursday 15 October 2026</div>
+        <article class="card session" th:each="s : ${day.value}">
+            <div class="session-time">
+                <span th:text="${@fmt.time(s.startTime)}">09:00</span>
+                <small th:text="'to ' + ${@fmt.time(s.endTime)}">to 10:30</small>
+            </div>
+            <div>
+                <h3 th:text="${s.title}">Session title</h3>
+                <p th:if="${s.description != null and !s.description.isBlank()}" th:text="${s.description}">Description</p>
+                <div class="session-meta">
+                    <span class="meta"><svg class="icon"><use href="#i-card"/></svg><span th:text="${@fmt.money(s.price)}">$49.00</span></span>
+                    <span class="meta"><svg class="icon"><use href="#i-users"/></svg><span><span th:text="${s.capacity}">30</span> seats</span></span>
+                </div>
+            </div>
+            <div class="session-actions">
+                <div th:if="${s.seatsGenerated}">
+                    <div class="progress" th:classappend="${s.availableSeats == 0} ? 'is-full' : (${s.availableSeats * 5 le s.totalSeats} ? 'is-low' : '')">
+                        <i th:style="'width:' + ${s.totalSeats == 0 ? 0 : (s.totalSeats - s.availableSeats) * 100 / s.totalSeats} + '%'"></i>
+                    </div>
+                    <div class="avail" style="margin-top: 6px;">
+                        <span th:if="${s.availableSeats == 0}"><b>Sold out</b></span>
+                        <span th:if="${s.availableSeats > 0}"><b th:text="${s.availableSeats}">12</b> of <span th:text="${s.totalSeats}">30</span> left</span>
                     </div>
                 </div>
-            </div>
-
-            <div style="display: flex; gap: 0.75rem; align-items: center;">
-                <!-- If seats not generated yet and user is organizer -->
-                <div th:if="${sess.totalSeats == 0}" sec:authorize="hasRole('ORGANIZER')">
-                    <a th:href="@{/sessions/{id}/seats/generate(id=${sess.id})}" class="btn btn-secondary btn-sm">
-                        Generate Seats
-                    </a>
-                </div>
-
-                <a th:href="@{/sessions/{id}(id=${sess.id})}" class="btn btn-primary">
-                    View Seat Map &rarr;
+                <a th:if="${s.seatsGenerated}" th:href="@{/sessions/{id}(id=${s.id})}" class="btn btn-secondary btn-sm">
+                    <span th:text="${isRegistered} ? 'Choose seats' : 'View seat map'">Choose seats</span>
+                    <svg class="icon"><use href="#i-arrow-right"/></svg>
                 </a>
+                <span th:unless="${s.seatsGenerated}" class="badge">Seats not open yet</span>
+                <a th:unless="${s.seatsGenerated}" th:if="${isOwner}" th:href="@{/sessions/{id}/seats/generate(id=${s.id})}" class="btn btn-primary btn-sm">Generate seats</a>
             </div>
-        </div>
+        </article>
     </div>
 </div>
 </body>

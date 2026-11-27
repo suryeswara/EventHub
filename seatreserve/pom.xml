@@ -15,14 +15,14 @@
     <artifactId>seat-reserve</artifactId>
     <version>0.1.0</version>
     <name>seat-reserve</name>
-    <description>Multi-tenant seat reservation system with concurrency-safe seat holding</description>
+    <description>Event seat reservation with concurrency-safe seat holds</description>
 
     <properties>
         <java.version>21</java.version>
     </properties>
 
     <dependencies>
-        <!-- Core web + validation -->
+        <!-- Web and validation -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
@@ -63,7 +63,7 @@
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
-        <!-- Redis (used ONLY for hold-expiry TTL tracking, not locking) -->
+        <!-- Redis -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
@@ -99,7 +99,7 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Lombok (reduces entity/DTO boilerplate) -->
+        <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

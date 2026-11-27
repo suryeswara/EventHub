@@ -7,14 +7,12 @@ import org.springframework.stereotype.Service;
 import java.util.Random;
 
 /**
- * Simulated external payment gateway (e.g. Stripe, PayPal mock).
+ * Stand-in for a real payment provider. It sleeps for a configurable delay and fails a
+ * configurable share of requests so both outcomes can be exercised.
  *
- * CRITICAL ARCHITECTURAL CONSTRAINT:
- * This method MUST run outside of any pessimistic-lock database transaction boundary.
- * Specifically, it must NEVER be called from within {@code ReservationService.holdSeat()}
- * or any method holding a {@code SELECT ... FOR UPDATE} lock on the seat row.
- * Holding database locks during external network calls or artificial latency drains
- * database connection pools and causes thread starvation.
+ * Never call it from inside a transaction that holds a seat lock (for example
+ * {@code ReservationService.holdSeat()}). Waiting on a remote call with the lock held
+ * would tie up database connections.
  */
 @Service
 @Slf4j
@@ -35,12 +33,7 @@ public class PaymentGatewayService {
         this.delayMs = delayMs;
     }
 
-    /**
-     * Simulates processing an authorization and capture with an external provider.
-     *
-     * @param payment the payment entity containing reservation and amount details
-     * @return true if payment succeeded, false if payment was declined or failed
-     */
+    /** Returns true if the simulated provider approves the payment, false if it declines. */
     public boolean processPayment(Payment payment) {
         log.info("Simulating payment gateway processing for paymentId={}, reservationId={}, amount={} {}",
                 payment.getId(),
@@ -58,7 +51,6 @@ public class PaymentGatewayService {
             }
         }
 
-        // Check simulated failure rate
         boolean isFailure = random.nextDouble() < failureRate;
         if (isFailure) {
             log.warn("Payment gateway declined transaction for paymentId={}, failureRate={}",
@@ -70,7 +62,7 @@ public class PaymentGatewayService {
         return true;
     }
 
-    // Setter for deterministic testing
+    // Lets tests fix the outcome.
     public void setFailureRate(double failureRate) {
         this.failureRate = failureRate;
     }

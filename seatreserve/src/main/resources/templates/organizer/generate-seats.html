@@ -2,57 +2,54 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title>Generate Seats — EventHub</title>
+    <title>Generate seats · EventHub</title>
 </head>
 <body>
-<div th:fragment="content">
-    <div style="margin-bottom: 1.5rem;">
-        <a th:href="@{/sessions/{id}(id=${eventSession.id})}" style="color: var(--text-muted); font-size: 0.9rem;">
-            &larr; Back to Session
-        </a>
+<div th:fragment="content" class="container-narrow" style="margin: 0 auto;">
+    <nav class="breadcrumb">
+        <a th:href="@{/events/{id}(id=${event.id})}" th:text="${event.name}">Event</a> <span>/</span>
+        <span th:text="${eventSession.title}">Session</span> <span>/</span> <span>Seats</span>
+    </nav>
+    <div class="page-header" style="margin-bottom: 20px;">
+        <div>
+            <h1>Lay out the seats</h1>
+            <p class="lede">Split the room into sections. Each section is a grid of rows and seats per row.
+                The total has to equal the session capacity of <strong class="num" th:text="${eventSession.capacity}">30</strong>.</p>
+        </div>
     </div>
 
-    <div class="card form-card" style="max-width: 600px;">
-        <div style="margin-bottom: 2rem;">
-            <span class="brand-badge" style="margin-bottom: 0.5rem; display: inline-block;">Seat Grid Generator</span>
-            <h2>Generate Physical Seats</h2>
-            <p style="color: var(--text-muted); font-size: 0.9rem;">
-                Configure the seat layout for session: <strong th:text="${eventSession.title}" style="color: #fff;">Workshop</strong>
-            </p>
-            <div style="margin-top: 0.75rem; background: rgba(99, 102, 241, 0.1); border: 1px solid var(--border-accent); padding: 0.75rem 1rem; border-radius: var(--radius-md); font-size: 0.85rem; color: #c7d2fe;">
-                Target Room Capacity: <strong th:text="${eventSession.capacity}">30</strong> seats. 
-                (Rows &times; Seats Per Row must equal capacity).
+    <form th:action="@{/sessions/{id}/seats/generate(id=${eventSession.id})}" method="post"
+          class="card card-pad" data-seat-generator th:attr="data-capacity=${eventSession.capacity}" data-once>
+        <div data-sections>
+            <div class="section-row">
+                <div class="field name"><label class="label">Section</label><input type="text" name="section" class="input" value="A" maxlength="20" required></div>
+                <div class="field"><label class="label">Rows</label><input type="number" name="rows" class="input" min="1" max="100" value="3" required></div>
+                <div class="field"><label class="label">Seats per row</label><input type="number" name="seatsPerRow" class="input" min="1" max="100" value="10" required></div>
+                <button type="button" class="btn btn-ghost btn-sm remove" data-remove-section hidden aria-label="Remove section"><svg class="icon"><use href="#i-x"/></svg></button>
             </div>
         </div>
 
-        <form th:action="@{/sessions/{id}/seats/generate(id=${eventSession.id})}" method="post">
-            <div class="form-group">
-                <label for="section" class="form-label">Section Name / Code</label>
-                <input type="text" id="section" name="section" class="form-input" 
-                       value="A" placeholder="e.g. A, Orchestra, Main" required>
+        <template data-section-template>
+            <div class="section-row">
+                <div class="field name"><label class="label">Section</label><input type="text" name="section" class="input" maxlength="20" required></div>
+                <div class="field"><label class="label">Rows</label><input type="number" name="rows" class="input" min="1" max="100" value="1" required></div>
+                <div class="field"><label class="label">Seats per row</label><input type="number" name="seatsPerRow" class="input" min="1" max="100" value="10" required></div>
+                <button type="button" class="btn btn-ghost btn-sm remove" data-remove-section aria-label="Remove section"><svg class="icon"><use href="#i-x"/></svg></button>
             </div>
+        </template>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                <div class="form-group">
-                    <label for="rows" class="form-label">Number of Rows</label>
-                    <input type="number" id="rows" name="rows" class="form-input" 
-                           min="1" max="100" value="3" required>
-                </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-add-section><svg class="icon"><use href="#i-plus"/></svg> Add section</button>
 
-                <div class="form-group">
-                    <label for="seatsPerRow" class="form-label">Seats per Row</label>
-                    <input type="number" id="seatsPerRow" name="seatsPerRow" class="form-input" 
-                           min="1" max="100" value="10" required>
-                </div>
-            </div>
+        <div class="capacity-check" data-capacity-check>
+            <svg class="icon"><use href="#i-info"/></svg>
+            <span data-capacity-text>Seat total will appear here.</span>
+        </div>
 
-            <div style="margin-top: 2rem;">
-                <button type="submit" class="btn btn-primary btn-lg btn-block">
-                    Generate Seats Grid &rarr;
-                </button>
-            </div>
-        </form>
-    </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-primary" data-generate-submit>Generate seats</button>
+            <a th:href="@{/events/{id}(id=${event.id})}" class="btn btn-ghost">Cancel</a>
+        </div>
+    </form>
 </div>
 </body>
 </html>

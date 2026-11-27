@@ -1,18 +1,17 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title>Error — EventHub</title>
+    <title>Something went wrong · EventHub</title>
 </head>
 <body>
-<div th:fragment="content">
-    <div class="card" style="max-width: 550px; margin: 4rem auto; text-align: center; padding: 3rem 2rem;">
-        <span style="font-size: 3.5rem; display: block; margin-bottom: 1rem;">⚠️</span>
-        <h2>Something Went Wrong</h2>
-        <p style="color: var(--text-muted); margin: 0.75rem 0 2rem;">
-            An unexpected error occurred while processing your request. Please try again.
-        </p>
-        <a th:href="@{/events}" class="btn btn-primary">Return to Events</a>
+<div th:fragment="content" class="error-page">
+    <div class="error-code" th:text="${status != null} ? ${status} : 'Error'">500</div>
+    <h1 th:text="${headline != null} ? ${headline} : 'Something went wrong'">Something went wrong</h1>
+    <p th:text="${detail != null} ? ${detail} : 'The page could not be loaded. Try again in a moment.'">Detail</p>
+    <div class="actions" style="justify-content: center;">
+        <a th:href="@{/events}" class="btn btn-primary">Back to events</a>
     </div>
 </div>
 </body>

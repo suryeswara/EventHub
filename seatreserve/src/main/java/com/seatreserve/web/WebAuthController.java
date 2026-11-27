@@ -6,6 +6,8 @@ import com.seatreserve.web.WebForms.RegisterForm;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -20,9 +22,12 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class WebAuthController {
 
     private final UserService userService;
+    private final Environment environment;
 
     @GetMapping("/login")
-    public String loginPage() {
+    public String loginPage(Model model) {
+        // Demo accounts are only listed while the dev profile is active.
+        model.addAttribute("showDemoAccounts", environment.acceptsProfiles(Profiles.of("dev")));
         return "auth/login";
     }
 
@@ -49,7 +54,7 @@ public class WebAuthController {
             userService.register(form.email(), form.password(), form.role());
             log.info("Web registration successful for email={}", form.email());
             redirectAttributes.addFlashAttribute("successMessage",
-                    "Account created successfully! Please sign in with your credentials.");
+                    "Your account is ready. Sign in to continue.");
             return "redirect:/login";
         } catch (IllegalArgumentException ex) {
             bindingResult.rejectValue("email", "duplicate", ex.getMessage());

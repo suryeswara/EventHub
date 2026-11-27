@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Checkout · EventHub</title>
+</head>
+<body>
+<div th:fragment="content">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a th:href="@{/events}">Events</a> <span>/</span>
+        <a th:href="@{/sessions/{id}(id=${eventSession.id})}" th:text="${eventSession.title}">Session</a> <span>/</span>
+        <span>Checkout</span>
+    </nav>
+
+    <div class="card empty" th:if="${holds.isEmpty()}">
+        <h3>No seats on hold</h3>
+        <p>Holds last a few minutes. Pick your seats again to continue.</p>
+        <a th:href="@{/sessions/{id}(id=${eventSession.id})}" class="btn btn-primary">Choose seats</a>
+    </div>
+
+    <div class="checkout" th:if="${!holds.isEmpty()}">
+        <section class="card ticket">
+            <div class="ticket-top">
+                <span class="badge badge-amber">On hold</span>
+                <h2 th:text="${event.name}">Event name</h2>
+                <div class="meta-list">
+                    <div class="meta"><svg class="icon"><use href="#i-ticket"/></svg><strong th:text="${eventSession.title}">Session</strong></div>
+                    <div class="meta"><svg class="icon"><use href="#i-clock"/></svg><span th:text="${@fmt.dateTime(eventSession.startTime)}">Thu 15 Oct 2026, 09:00 UTC</span></div>
+                    <div class="meta"><svg class="icon"><use href="#i-pin"/></svg><span th:text="${event.venue}">Venue</span></div>
+                </div>
+            </div>
+            <div class="ticket-cut"></div>
+            <ul class="hold-list">
+                <li class="hold-item" th:each="h : ${holds}">
+                    <div class="seat-name">
+                        <span th:text="'Section ' + ${h.seat.section} + ' · Row ' + ${h.seat.rowLabel} + ' · Seat ' + ${h.seat.seatNumber}">Section A · Row 1 · Seat 5</span>
+                        <small>Standard seat</small>
+                    </div>
+                    <div class="right">
+                        <span class="num" th:text="${@fmt.money(eventSession.price)}">$49.00</span>
+                        <form th:action="@{/reservations/checkout/{sid}/remove/{rid}(sid=${eventSession.id},rid=${h.id})}" method="post" th:if="${holds.size() > 1}" data-active-only>
+                            <button type="submit" class="btn btn-ghost btn-sm" th:attr="aria-label='Release seat ' + ${h.seat.section} + '-' + ${h.seat.rowLabel} + '-' + ${h.seat.seatNumber}">Remove</button>
+                        </form>
+                    </div>
+                </li>
+            </ul>
+            <div class="ticket-section" data-active-only>
+                <span class="muted">Want more seats together?</span>
+                <a th:href="@{/sessions/{id}(id=${eventSession.id})}" class="btn btn-secondary btn-sm"><svg class="icon"><use href="#i-plus"/></svg> Add seats</a>
+            </div>
+        </section>
+
+        <aside class="card summary">
+            <div data-active-only>
+                <div class="timer">
+                    <svg class="icon" style="width: 24px; height: 24px;"><use href="#i-clock"/></svg>
+                    <div>
+                        <b data-countdown th:attr="data-countdown=${@fmt.epochMillis(expiresAt)}">05:00</b>
+                        <small>left to pay for all seats</small>
+                    </div>
+                </div>
+
+                <h3 style="margin-bottom: 10px;">Order summary</h3>
+                <div class="summary-row">
+                    <span><span th:text="${holds.size()}">2</span> <span th:text="${holds.size() == 1} ? 'seat' : 'seats'">seats</span> × <span th:text="${@fmt.money(eventSession.price)}">$49.00</span></span>
+                    <span class="num" th:text="${@fmt.money(total)}">$98.00</span>
+                </div>
+                <div class="summary-row total"><span>Total</span><span class="num" th:text="${@fmt.money(total)}">$98.00</span></div>
+
+                <form th:action="@{/reservations/checkout/{id}(id=${eventSession.id})}" method="post" data-once style="margin-top: 16px;">
+                    <input type="hidden" name="reservationId" th:each="rid : ${holdIds}" th:value="${rid}">
+                    <button type="submit" class="btn btn-primary btn-lg btn-block"
+                            th:text="${@fmt.money(total) == 'Free'} ? 'Confirm seats' : 'Pay ' + ${@fmt.money(total)}">Pay $98.00</button>
+                </form>
+                <form th:action="@{/reservations/checkout/{id}/release(id=${eventSession.id})}" method="post" data-once style="margin-top: 10px;">
+                    <input type="hidden" name="reservationId" th:each="rid : ${holdIds}" th:value="${rid}">
+                    <button type="submit" class="btn btn-ghost btn-block">Release all seats</button>
+                </form>
+                <p class="fine">One payment covers every seat. Payments here are simulated, so no real card is charged.</p>
+            </div>
+
+            <div data-expired-only class="is-hidden">
+                <div class="alert alert-error" style="margin-bottom: 16px;">
+                    <svg class="icon"><use href="#i-alert"/></svg>
+                    <span class="alert-body">The hold has expired and the seats are available to others again.</span>
+                </div>
+                <a th:href="@{/sessions/{id}(id=${eventSession.id})}" class="btn btn-primary btn-block">Choose seats again</a>
+            </div>
+        </aside>
+    </div>
+</div>
+</body>
+</html>

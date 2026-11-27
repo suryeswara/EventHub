@@ -2,57 +2,40 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title>Create Event — EventHub</title>
+    <title>Create event · EventHub</title>
 </head>
 <body>
-<div th:fragment="content">
-    <div style="margin-bottom: 1.5rem;">
-        <a th:href="@{/events}" style="color: var(--text-muted); font-size: 0.9rem;">&larr; Back to Events</a>
-    </div>
-
-    <div class="card form-card" style="max-width: 600px;">
-        <div style="margin-bottom: 2rem;">
-            <span class="brand-badge" style="margin-bottom: 0.5rem; display: inline-block;">Organizer Portal</span>
-            <h2>Create New Conference Event</h2>
-            <p style="color: var(--text-muted); font-size: 0.9rem;">
-                Set up a new conference or workshop series. You will be assigned as its owner.
-            </p>
+<div th:fragment="content" class="container-form" style="margin: 0 auto;">
+    <nav class="breadcrumb"><a th:href="@{/organizer/events}">My events</a> <span>/</span> <span>New event</span></nav>
+    <div class="page-header" style="margin-bottom: 20px;">
+        <div>
+            <h1>Create an event</h1>
+            <p class="lede">Start with the basics. You'll add sessions and seating on the next steps.</p>
         </div>
-
-        <form th:action="@{/organizer/events}" th:object="${form}" method="post">
-            <div class="form-group">
-                <label for="name" class="form-label">Event Name</label>
-                <input type="text" id="name" th:field="*{name}" class="form-input" 
-                       placeholder="e.g. Cloud Native Summit 2026" required autofocus>
-                <span class="form-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">
-                    Event name required
-                </span>
-            </div>
-
-            <div class="form-group">
-                <label for="venue" class="form-label">Venue Location</label>
-                <input type="text" id="venue" th:field="*{venue}" class="form-input" 
-                       placeholder="e.g. Convention Center, Hall B" required>
-                <span class="form-error" th:if="${#fields.hasErrors('venue')}" th:errors="*{venue}">
-                    Venue required
-                </span>
-            </div>
-
-            <div class="form-group">
-                <label for="startTime" class="form-label">Event Start Date &amp; Time (UTC)</label>
-                <input type="datetime-local" id="startTime" th:field="*{startTime}" class="form-input" required>
-                <span class="form-error" th:if="${#fields.hasErrors('startTime')}" th:errors="*{startTime}">
-                    Valid start time required
-                </span>
-            </div>
-
-            <div style="margin-top: 2rem; display: flex; gap: 1rem;">
-                <button type="submit" class="btn btn-primary btn-lg btn-block">
-                    Publish Event &rarr;
-                </button>
-            </div>
-        </form>
     </div>
+
+    <form th:action="@{/organizer/events}" th:object="${form}" method="post" class="card card-pad" data-once>
+        <div class="field">
+            <label for="name" class="label">Event name</label>
+            <input type="text" id="name" th:field="*{name}" class="input" th:classappend="${#fields.hasErrors('name')} ? 'has-error'" maxlength="200" required autofocus>
+            <span class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">Name is required</span>
+        </div>
+        <div class="field">
+            <label for="venue" class="label">Venue</label>
+            <input type="text" id="venue" th:field="*{venue}" class="input" th:classappend="${#fields.hasErrors('venue')} ? 'has-error'" maxlength="200" required>
+            <span class="field-error" th:if="${#fields.hasErrors('venue')}" th:errors="*{venue}">Venue is required</span>
+        </div>
+        <div class="field">
+            <label for="startTime" class="label">Starts</label>
+            <input type="datetime-local" id="startTime" th:field="*{startTime}" class="input" th:classappend="${#fields.hasErrors('startTime')} ? 'has-error'" required>
+            <span class="hint" th:unless="${#fields.hasErrors('startTime')}">Time zone: <span th:text="${@fmt.zoneLabel()}">UTC</span></span>
+            <span class="field-error" th:if="${#fields.hasErrors('startTime')}" th:errors="*{startTime}">Start time is required</span>
+        </div>
+        <div class="actions" style="margin-top: 8px;">
+            <button type="submit" class="btn btn-primary">Create event</button>
+            <a th:href="@{/organizer/events}" class="btn btn-ghost">Cancel</a>
+        </div>
+    </form>
 </div>
 </body>
 </html>

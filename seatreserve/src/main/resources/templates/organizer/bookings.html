@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title th:text="'Bookings · ' + ${bookings.eventName} + ' · EventHub'">Bookings · EventHub</title>
+</head>
+<body>
+<div th:fragment="content">
+    <nav class="breadcrumb">
+        <a th:href="@{/organizer/events}">My events</a> <span>/</span>
+        <a th:href="@{/events/{id}(id=${bookings.eventId})}" th:text="${bookings.eventName}">Event</a> <span>/</span> <span>Bookings</span>
+    </nav>
+
+    <div class="page-header">
+        <div>
+            <h1>Bookings</h1>
+            <p class="lede"><span th:text="${bookings.eventName}">Event</span> · <span th:text="${@fmt.dateTime(bookings.startTime)}">Date</span> · <span th:text="${bookings.venue}">Venue</span></p>
+        </div>
+        <a th:href="@{/organizer/events/{id}/delete(id=${bookings.eventId})}" class="btn btn-danger">Delete event</a>
+    </div>
+
+    <div class="stat-grid">
+        <div class="card stat-card"><b class="num" th:text="${bookings.registrations}">12</b><span>Registered</span></div>
+        <div class="card stat-card"><b class="num" th:text="${bookings.bookedSeats}">20</b><span>Seats booked</span></div>
+        <div class="card stat-card"><b class="num" th:text="${bookings.heldSeats}">3</b><span>Seats on hold</span></div>
+        <div class="card stat-card"><b class="num" th:text="${@fmt.amount(bookings.revenue)}">$980.00</b><span>Revenue</span></div>
+    </div>
+
+    <div class="card empty" th:if="${bookings.attendees.isEmpty()}">
+        <h3>Nobody has registered yet</h3>
+        <p>Customers appear here as soon as they register for the event.</p>
+    </div>
+
+    <div class="card table-wrap" th:if="${!bookings.attendees.isEmpty()}">
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Customer</th>
+                <th>Registered</th>
+                <th>Booked seats</th>
+                <th class="right">On hold</th>
+                <th class="right">Paid</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="a : ${bookings.attendees}">
+                <td class="title">
+                    <span th:text="${a.name != null} ? ${a.name} : ${a.email}">Name</span>
+                    <small th:if="${a.name != null}" th:text="${a.email}">email</small>
+                    <small th:if="${a.phone != null}" th:text="${a.phone}">phone</small>
+                </td>
+                <td th:text="${@fmt.dateTime(a.registeredAt)}">Date</td>
+                <td>
+                    <span class="muted" th:if="${a.bookedSeats.isEmpty()}">None yet</span>
+                    <div class="chips" th:if="${!a.bookedSeats.isEmpty()}"><span class="chip" th:each="seat : ${a.bookedSeats}" th:text="${seat}">Talk · A-1-5</span></div>
+                </td>
+                <td class="right num" th:text="${a.heldSeats}">0</td>
+                <td class="right num" th:text="${@fmt.amount(a.paid)}">$0.00</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

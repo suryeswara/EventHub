@@ -3,58 +3,70 @@
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title>Conferences & Events — EventHub</title>
+    <title>Events · EventHub</title>
 </head>
 <body>
 <div th:fragment="content">
-    <div class="page-header">
+    <section class="hero">
         <div>
-            <h1>Upcoming Conferences & Events</h1>
-            <p style="color: var(--text-muted); margin-top: 0.25rem;">
-                Browse tech conferences, register as an attendee, and secure your session seats.
-            </p>
+            <p class="eyebrow">Live events</p>
+            <h1>Find your next event</h1>
+            <p class="lede">Browse what's on, register, and pick your own seat from the live seat map.</p>
         </div>
+        <a th:href="@{/organizer/events/new}" class="btn btn-primary" sec:authorize="hasRole('ORGANIZER')">
+            <svg class="icon"><use href="#i-plus"/></svg> Create Event
+        </a>
+    </section>
 
-        <div sec:authorize="hasRole('ORGANIZER')">
-            <a th:href="@{/organizer/events/new}" class="btn btn-primary">
-                <span>➕</span> Create New Event
-            </a>
+    <div class="toolbar">
+        <div class="segmented" role="tablist">
+            <a th:href="@{/events(when='upcoming',q=${q})}" th:attr="aria-current=${when == 'upcoming'}">Upcoming <span class="count" th:text="${upcomingCount}">3</span></a>
+            <a th:href="@{/events(when='past',q=${q})}" th:attr="aria-current=${when == 'past'}">Past <span class="count" th:text="${pastCount}">1</span></a>
         </div>
+        <form th:action="@{/events}" method="get" class="search" role="search">
+            <input type="hidden" name="when" th:value="${when}">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input type="search" name="q" th:value="${q}" class="input" placeholder="Search by name or venue" aria-label="Search events">
+        </form>
     </div>
 
-    <!-- Empty State -->
-    <div th:if="${events == null || events.isEmpty()}" class="card" style="text-align: center; padding: 4rem 2rem;">
-        <h3>No events scheduled yet</h3>
-        <p style="color: var(--text-muted); margin: 0.5rem 0 1.5rem;">Check back soon or create the first event.</p>
-        <div sec:authorize="hasRole('ORGANIZER')">
-            <a th:href="@{/organizer/events/new}" class="btn btn-primary">Create Event</a>
-        </div>
-    </div>
-
-    <!-- Events Grid -->
-    <div th:if="${events != null && !events.isEmpty()}" class="grid">
-        <div th:each="event : ${events}" class="card event-card">
-            <div>
-                <h3 th:text="${event.name}" style="font-size: 1.35rem; margin-bottom: 0.5rem;">DevCon 2026</h3>
-                
-                <div class="event-meta">
-                    <div class="event-meta-item">
-                        <span>📍</span>
-                        <span th:text="${event.venue}">Grand Exhibition Center, Hall A</span>
-                    </div>
-                    <div class="event-meta-item">
-                        <span>📅</span>
-                        <span th:text="${event.startTime}">2026-10-15 09:00 UTC</span>
+    <div class="grid-cards" th:if="${!events.isEmpty()}">
+        <article class="card event-card" th:each="c : ${events}">
+            <div class="event-card-top">
+                <div class="date-chip" aria-hidden="true">
+                    <span class="m" th:text="${@fmt.month(c.startTime)}">OCT</span>
+                    <span class="d" th:text="${@fmt.day(c.startTime)}">15</span>
+                </div>
+                <div>
+                    <h3><a th:href="@{/events/{id}(id=${c.id})}" th:text="${c.name}">Event name</a></h3>
+                    <div class="meta-list">
+                        <div class="meta"><svg class="icon"><use href="#i-clock"/></svg><span th:text="${@fmt.dateTime(c.startTime)}">Thu 15 Oct 2026, 09:00 UTC</span></div>
+                        <div class="meta"><svg class="icon"><use href="#i-pin"/></svg><span th:text="${c.venue}">Venue</span></div>
                     </div>
                 </div>
             </div>
 
-            <div style="margin-top: 1rem; display: flex; gap: 0.75rem;">
-                <a th:href="@{/events/{id}(id=${event.id})}" class="btn btn-primary btn-block">
-                    View Event &amp; Sessions &rarr;
-                </a>
+            <div class="tags" th:if="${c.registered or c.soldOut}">
+                <span class="badge badge-ok" th:if="${c.registered}"><svg class="icon"><use href="#i-check"/></svg> Registered</span>
+                <span class="badge badge-red" th:if="${c.soldOut}">Sold out</span>
             </div>
-        </div>
+
+            <div class="event-card-foot">
+                <div class="event-card-stats">
+                    <span th:if="${c.sessionCount == 0}" class="muted">No sessions yet</span>
+                    <span th:if="${c.sessionCount > 0}"><b class="num" th:text="${c.sessionCount}">3</b> <span th:text="${c.sessionCount == 1} ? 'session' : 'sessions'">sessions</span></span>
+                    <span th:if="${c.totalSeats > 0}"><b class="num" th:text="${c.availableSeats}">40</b> seats left</span>
+                </div>
+                <span class="price-from" th:if="${c.minPrice != null}" th:text="${c.minPrice.signum() == 0} ? 'Free' : 'From ' + ${@fmt.money(c.minPrice)}">From $29.00</span>
+            </div>
+        </article>
+    </div>
+
+    <div class="card empty" th:if="${events.isEmpty()}">
+        <h3 th:text="${q != ''} ? 'No events match your search' : (${when == 'past'} ? 'No past events' : 'No upcoming events yet')">No upcoming events yet</h3>
+        <p th:if="${q != ''}">Try a different name or venue, or clear the search.</p>
+        <p th:if="${q == ''}">Events appear here as soon as an organizer publishes them.</p>
+        <a th:if="${q != ''}" th:href="@{/events(when=${when})}" class="btn btn-secondary">Clear search</a>
     </div>
 </div>
 </body>

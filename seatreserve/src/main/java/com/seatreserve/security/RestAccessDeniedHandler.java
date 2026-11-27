@@ -27,12 +27,8 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
     ) throws IOException {
         String uri = request.getRequestURI();
         if (!uri.startsWith("/api/") && !uri.startsWith("/actuator/")) {
-            response.setStatus(HttpStatus.FORBIDDEN.value());
-            try {
-                request.getRequestDispatcher("/error/403").forward(request, response);
-            } catch (jakarta.servlet.ServletException e) {
-                response.sendRedirect("/error/403");
-            }
+            // Let the container's error handling render templates/error/403.html.
+            response.sendError(HttpStatus.FORBIDDEN.value());
             return;
         }
 

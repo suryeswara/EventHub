@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>Delete event · EventHub</title>
+</head>
+<body>
+<div th:fragment="content" class="container-form" style="margin: 0 auto;">
+    <nav class="breadcrumb">
+        <a th:href="@{/organizer/events}">My events</a> <span>/</span>
+        <a th:href="@{/events/{id}(id=${impact.eventId})}" th:text="${impact.eventName}">Event</a> <span>/</span> <span>Delete</span>
+    </nav>
+
+    <div class="card card-pad danger-panel">
+        <h1 style="font-size: 1.8rem;">Delete this event?</h1>
+        <p style="margin: 10px 0 18px;">
+            <strong th:text="${impact.eventName}">Event</strong> and everything under it will be removed. This can't be undone.
+        </p>
+
+        <ul class="impact-list">
+            <li><b class="num" th:text="${impact.sessions}">3</b> sessions and their seats</li>
+            <li><b class="num" th:text="${impact.registrations}">12</b> registrations</li>
+            <li><b class="num" th:text="${impact.bookedSeats}">8</b> booked seats, with their payments</li>
+            <li><b class="num" th:text="${impact.heldSeats}">2</b> seats currently on hold</li>
+        </ul>
+
+        <div class="alert alert-warn" th:if="${!impact.finished and impact.registrations > 0}" style="margin-top: 18px;">
+            <svg class="icon"><use href="#i-alert"/></svg>
+            <span class="alert-body">The event hasn't finished. Every registered customer will get a notification that it was cancelled.</span>
+        </div>
+        <div class="alert alert-info" th:if="${impact.finished}" style="margin-top: 18px;">
+            <svg class="icon"><use href="#i-info"/></svg>
+            <span class="alert-body">This event is over. Finished events are also removed automatically after a day.</span>
+        </div>
+
+        <form th:action="@{/organizer/events/{id}/delete(id=${impact.eventId})}" method="post" class="actions" style="margin-top: 22px;" data-once>
+            <button type="submit" class="btn btn-danger-solid">Yes, delete event</button>
+            <a th:href="@{/events/{id}(id=${impact.eventId})}" class="btn btn-ghost">Keep it</a>
+        </form>
+    </div>
+</div>
+</body>
+</html>

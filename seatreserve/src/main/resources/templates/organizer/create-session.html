@@ -2,86 +2,71 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title>Add Session — EventHub</title>
+    <title>Add session · EventHub</title>
 </head>
 <body>
-<div th:fragment="content">
-    <div style="margin-bottom: 1.5rem;">
-        <a th:href="@{/events/{id}(id=${eventId})}" style="color: var(--text-muted); font-size: 0.9rem;">
-            &larr; Back to Event
-        </a>
+<div th:fragment="content" class="container-form" style="margin: 0 auto;">
+    <nav class="breadcrumb">
+        <a th:href="@{/events/{id}(id=${event.id})}" th:text="${event.name}">Event</a> <span>/</span> <span>New session</span>
+    </nav>
+    <div class="page-header" style="margin-bottom: 20px;">
+        <div>
+            <h1>Add a session</h1>
+            <p class="lede">A session is one bookable slot in the event, such as a talk or a show.</p>
+        </div>
     </div>
 
-    <div class="card form-card" style="max-width: 650px;">
-        <div style="margin-bottom: 2rem;">
-            <span class="brand-badge" style="margin-bottom: 0.5rem; display: inline-block;">Session Management</span>
-            <h2>Add Session to Event</h2>
-            <p style="color: var(--text-muted); font-size: 0.9rem;">
-                Create a breakout track, keynote, or workshop under this conference.
-            </p>
+    <form th:action="@{/events/{id}/sessions(id=${event.id})}" th:object="${form}" method="post" class="card card-pad" data-once>
+        <div class="alert alert-error" th:if="${#fields.hasGlobalErrors()}" style="margin-bottom: 18px;">
+            <svg class="icon"><use href="#i-alert"/></svg>
+            <span class="alert-body" th:each="err : ${#fields.globalErrors()}" th:text="${err}">Error</span>
         </div>
 
-        <form th:action="@{/events/{id}/sessions(id=${eventId})}" th:object="${form}" method="post">
-            <div class="form-group">
-                <label for="title" class="form-label">Session Title</label>
-                <input type="text" id="title" th:field="*{title}" class="form-input" 
-                       placeholder="e.g. Microservices &amp; Spring Boot" required autofocus>
-                <span class="form-error" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">
-                    Title required
-                </span>
+        <div class="field">
+            <label for="title" class="label">Title</label>
+            <input type="text" id="title" th:field="*{title}" class="input" th:classappend="${#fields.hasErrors('title')} ? 'has-error'" maxlength="200" required autofocus>
+            <span class="field-error" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">Title is required</span>
+        </div>
+        <div class="field">
+            <label for="description" class="label">Description <span class="muted" style="font-weight: 400;">(optional)</span></label>
+            <textarea id="description" th:field="*{description}" class="textarea"></textarea>
+            <span class="field-error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">Invalid description</span>
+        </div>
+        <div class="form-grid">
+            <div class="field">
+                <label for="startTime" class="label">Starts</label>
+                <input type="datetime-local" id="startTime" th:field="*{startTime}" class="input" th:classappend="${#fields.hasErrors('startTime')} ? 'has-error'" required>
+                <span class="field-error" th:if="${#fields.hasErrors('startTime')}" th:errors="*{startTime}">Required</span>
             </div>
-
-            <div class="form-group">
-                <label for="description" class="form-label">Description</label>
-                <textarea id="description" th:field="*{description}" class="form-textarea" rows="3"
-                          placeholder="Overview of topics and takeaways..."></textarea>
+            <div class="field">
+                <label for="endTime" class="label">Ends</label>
+                <input type="datetime-local" id="endTime" th:field="*{endTime}" class="input" th:classappend="${#fields.hasErrors('endTime')} ? 'has-error'" required>
+                <span class="field-error" th:if="${#fields.hasErrors('endTime')}" th:errors="*{endTime}">Required</span>
             </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                <div class="form-group">
-                    <label for="startTime" class="form-label">Start Time</label>
-                    <input type="datetime-local" id="startTime" th:field="*{startTime}" class="form-input" required>
-                    <span class="form-error" th:if="${#fields.hasErrors('startTime')}" th:errors="*{startTime}">
-                        Valid start time required
-                    </span>
+        </div>
+        <p class="hint" style="margin: -6px 0 18px;">Times are in <span th:text="${@fmt.zoneLabel()}">UTC</span>.</p>
+        <div class="form-grid">
+            <div class="field">
+                <label for="capacity" class="label">Capacity</label>
+                <input type="number" id="capacity" th:field="*{capacity}" class="input" th:classappend="${#fields.hasErrors('capacity')} ? 'has-error'" min="1" required>
+                <span class="hint" th:unless="${#fields.hasErrors('capacity')}">Total seats. You'll lay them out in the next step.</span>
+                <span class="field-error" th:if="${#fields.hasErrors('capacity')}" th:errors="*{capacity}">Capacity is required</span>
+            </div>
+            <div class="field">
+                <label for="price" class="label">Price per seat</label>
+                <div class="input-affix">
+                    <span>$</span>
+                    <input type="number" id="price" th:field="*{price}" class="input" th:classappend="${#fields.hasErrors('price')} ? 'has-error'" min="0" step="0.01">
                 </div>
-
-                <div class="form-group">
-                    <label for="endTime" class="form-label">End Time</label>
-                    <input type="datetime-local" id="endTime" th:field="*{endTime}" class="form-input" required>
-                    <span class="form-error" th:if="${#fields.hasErrors('endTime')}" th:errors="*{endTime}">
-                        Valid end time required
-                    </span>
-                </div>
+                <span class="hint" th:unless="${#fields.hasErrors('price')}">Use 0 for a free session.</span>
+                <span class="field-error" th:if="${#fields.hasErrors('price')}" th:errors="*{price}">Invalid price</span>
             </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                <div class="form-group">
-                    <label for="capacity" class="form-label">Total Room Capacity</label>
-                    <input type="number" id="capacity" th:field="*{capacity}" class="form-input" 
-                           min="1" max="1000" placeholder="e.g. 50" required>
-                    <span class="form-error" th:if="${#fields.hasErrors('capacity')}" th:errors="*{capacity}">
-                        Capacity must be at least 1
-                    </span>
-                </div>
-
-                <div class="form-group">
-                    <label for="price" class="form-label">Seat Price (USD $)</label>
-                    <input type="number" step="0.01" min="0.00" id="price" th:field="*{price}" class="form-input" 
-                           placeholder="0.00" required>
-                    <span class="form-error" th:if="${#fields.hasErrors('price')}" th:errors="*{price}">
-                        Valid price required
-                    </span>
-                </div>
-            </div>
-
-            <div style="margin-top: 2rem;">
-                <button type="submit" class="btn btn-primary btn-lg btn-block">
-                    Save Session &rarr;
-                </button>
-            </div>
-        </form>
-    </div>
+        </div>
+        <div class="actions" style="margin-top: 8px;">
+            <button type="submit" class="btn btn-primary">Add session</button>
+            <a th:href="@{/events/{id}(id=${event.id})}" class="btn btn-ghost">Cancel</a>
+        </div>
+    </form>
 </div>
 </body>
 </html>

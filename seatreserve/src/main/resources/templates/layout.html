@@ -1,105 +1,157 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org"
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:fragment="layout(title, content)">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title th:replace="${title}">EventHub — Conference & Seat Reservation</title>
-    <!-- Google Fonts -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <script>
+        /* Apply the saved or system theme before first paint so the page doesn't flash. */
+        (function () {
+            try {
+                var t = localStorage.getItem('eventhub-theme');
+                if (t !== 'light' && t !== 'dark') {
+                    t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+        })();
+    </script>
+    <title th:replace="${title}">EventHub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Playfair+Display:wght@500;600;700&amp;display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/styles.css}">
+    <script th:src="@{/js/app.js}" defer></script>
 </head>
 <body>
-<div class="app-container">
-    <!-- Navbar -->
-    <header class="navbar">
-        <div class="nav-container">
-            <a th:href="@{/events}" class="nav-brand">
-                <span>🎟️ EventHub</span>
-                <span class="brand-badge">Platform</span>
-            </a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 3v3M16 3v3"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 0 0 6v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a2 2 0 0 1 0-6V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1z"/><path d="M14 6v2M14 11v2M14 16v2"/></symbol>
+    <symbol id="i-seat" viewBox="0 0 24 24"><path d="M7 11V6a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v5"/><path d="M5 11h14v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 18v3M16 18v3"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+</svg>
 
-            <nav>
-                <ul class="nav-links">
-                    <li><a th:href="@{/events}" class="nav-link">Events</a></li>
+<header class="site-header">
+    <div class="container header-inner">
+        <a th:href="@{/events}" class="brand">
+            <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+                <rect width="28" height="28" rx="7" fill="#d4af37"/>
+                <path d="M8 9.5h12M8 14h12M8 18.5h7" stroke="#0a0a0b" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <span>EventHub</span>
+        </a>
 
-                    <!-- Customer Nav Links -->
-                    <li sec:authorize="hasRole('CUSTOMER')">
-                        <a th:href="@{/reservations/my}" class="nav-link">My Reservations</a>
-                    </li>
+        <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="site-nav">
+            <svg class="icon"><use href="#i-menu"/></svg> Menu
+        </button>
 
-                    <!-- Organizer Nav Links -->
-                    <li sec:authorize="hasRole('ORGANIZER')">
-                        <a th:href="@{/organizer/events/new}" class="nav-link">Create Event</a>
-                    </li>
+        <nav id="site-nav" class="site-nav" aria-label="Main">
+            <ul class="nav-list">
+                <li><a th:href="@{/events}" class="nav-link">Events</a></li>
 
-                    <!-- Notifications Nav Link with Unread Badge -->
-                    <li sec:authorize="isAuthenticated()">
-                        <a th:href="@{/notifications}" class="nav-link" style="position: relative; display: flex; align-items: center; gap: 0.35rem;">
-                            <span>🔔 Alerts</span>
-                            <span th:if="${unreadNotificationCount != null and unreadNotificationCount > 0}"
-                                  class="badge"
-                                  style="background: #ef4444; color: white; border-radius: 9999px; padding: 0.15rem 0.45rem; font-size: 0.7rem; font-weight: 700; line-height: 1;"
-                                  th:text="${unreadNotificationCount}">
-                                1
-                            </span>
-                        </a>
-                    </li>
+                <li sec:authorize="hasRole('CUSTOMER')">
+                    <a th:href="@{/reservations/my}" class="nav-link">My Reservations</a>
+                </li>
 
-                    <!-- Anonymous User Links -->
-                    <li sec:authorize="isAnonymous()">
-                        <a th:href="@{/login}" class="btn btn-secondary btn-sm">Sign In</a>
-                    </li>
-                    <li sec:authorize="isAnonymous()">
-                        <a th:href="@{/register}" class="btn btn-primary btn-sm">Register</a>
-                    </li>
+                <li sec:authorize="hasRole('ORGANIZER')">
+                    <a th:href="@{/organizer/events}" class="nav-link">My Events</a>
+                </li>
+                <li sec:authorize="hasRole('ORGANIZER')">
+                    <a th:href="@{/organizer/events/new}" class="nav-link">Create Event</a>
+                </li>
 
-                    <!-- Authenticated User Profile & Logout -->
-                    <li sec:authorize="isAuthenticated()" class="nav-user">
-                        <span class="user-badge" sec:authentication="name">user@email.com</span>
-                        <span sec:authorize="hasRole('ORGANIZER')" class="role-tag organizer">Organizer</span>
-                        <span sec:authorize="hasRole('CUSTOMER')" class="role-tag">Customer</span>
+                <li sec:authorize="isAuthenticated()">
+                    <a th:href="@{/notifications}" class="nav-link" aria-label="Notifications">
+                        <svg class="icon"><use href="#i-bell"/></svg>
+                        <span>Notifications</span>
+                        <span class="count-pill" data-unread-badge th:attr="data-url=@{/notifications/unread-count}"
+                              th:classappend="${unreadNotificationCount == null or unreadNotificationCount == 0} ? 'is-hidden'"
+                              th:text="${unreadNotificationCount != null} ? ${unreadNotificationCount} : 0">2</span>
+                    </a>
+                </li>
 
-                        <form th:action="@{/logout}" method="post" style="display: inline; margin: 0;">
-                            <button type="submit" class="btn btn-secondary btn-sm">Sign Out</button>
-                        </form>
-                    </li>
-                </ul>
-            </nav>
+                <li class="nav-sep" sec:authorize="isAuthenticated()"></li>
+
+                <li sec:authorize="isAnonymous()">
+                    <a th:href="@{/login}" class="btn btn-secondary btn-sm">Sign In</a>
+                </li>
+                <li sec:authorize="isAnonymous()" style="margin-left: 6px;">
+                    <a th:href="@{/register}" class="btn btn-primary btn-sm">Register</a>
+                </li>
+
+                <li sec:authorize="isAuthenticated()" class="nav-user">
+                    <a th:href="@{/profile}" class="nav-email" title="Your profile"><svg class="icon"><use href="#i-user"/></svg> <span sec:authentication="name">user@example.com</span></a>
+                    <span sec:authorize="hasRole('ORGANIZER')" class="badge badge-gold">Organizer</span>
+                    <span sec:authorize="hasRole('CUSTOMER')" class="badge">Customer</span>
+                    <form th:action="@{/logout}" method="post" class="inline-form">
+                        <button type="submit" class="btn btn-ghost btn-sm">Sign Out</button>
+                    </form>
+                </li>
+            </ul>
+        </nav>
+
+        <div class="header-tools">
+            <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode">
+                <svg class="icon i-moon"><use href="#i-moon"/></svg>
+                <svg class="icon i-sun"><use href="#i-sun"/></svg>
+            </button>
         </div>
-    </header>
+    </div>
+</header>
 
-    <!-- Main Content -->
-    <main class="main-content">
-        <!-- Flash Message Alerts -->
-        <div class="alerts-container">
+<main>
+    <div class="container">
+        <div class="alerts" role="status">
             <div th:if="${successMessage}" class="alert alert-success">
-                <span>✅</span>
-                <span th:text="${successMessage}">Success message</span>
+                <svg class="icon"><use href="#i-check"/></svg>
+                <span class="alert-body" th:text="${successMessage}">Saved.</span>
+                <button type="button" class="alert-close" data-alert-close aria-label="Dismiss"><svg class="icon"><use href="#i-x"/></svg></button>
             </div>
-            <div th:if="${errorMessage}" class="alert alert-error">
-                <span>⚠️</span>
-                <span th:text="${errorMessage}">Error message</span>
+            <div th:if="${errorMessage}" class="alert alert-error" role="alert">
+                <svg class="icon"><use href="#i-alert"/></svg>
+                <span class="alert-body" th:text="${errorMessage}">Something went wrong.</span>
+                <button type="button" class="alert-close" data-alert-close aria-label="Dismiss"><svg class="icon"><use href="#i-x"/></svg></button>
             </div>
             <div th:if="${infoMessage}" class="alert alert-info">
-                <span>ℹ️</span>
-                <span th:text="${infoMessage}">Info message</span>
+                <svg class="icon"><use href="#i-info"/></svg>
+                <span class="alert-body" th:text="${infoMessage}">Note.</span>
+                <button type="button" class="alert-close" data-alert-close aria-label="Dismiss"><svg class="icon"><use href="#i-x"/></svg></button>
             </div>
         </div>
 
-        <!-- Injected Content Fragment -->
         <div th:replace="${content}">
-            <p>Page body content goes here.</p>
+            <p>Page content</p>
         </div>
-    </main>
+    </div>
+</main>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <p>&copy; 2026 EventHub. Powered by Spring Boot 3.3, PostgreSQL 18 Row-Level Locking, and Thymeleaf.</p>
-    </footer>
-</div>
+<footer class="site-footer">
+    <div class="container footer-inner">
+        <span>&copy; EventHub</span>
+        <span class="footer-links">
+            <a th:href="@{/events}">Events</a>
+            <a th:href="@{/swagger-ui.html}">API docs</a>
+        </span>
+    </div>
+</footer>
 </body>
 </html>

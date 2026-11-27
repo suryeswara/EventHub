@@ -61,4 +61,31 @@ public class WebForms {
             @DecimalMin(value = "0.00", message = "Price cannot be negative")
             BigDecimal price
     ) {}
+
+    public record ProfileForm(
+            @Size(max = 120, message = "Name can be at most 120 characters")
+            String fullName,
+
+            @Size(max = 30, message = "Phone can be at most 30 characters")
+            @jakarta.validation.constraints.Pattern(regexp = "^[0-9+()\\-\\s.]*$", message = "Use digits, spaces and + ( ) - . only")
+            String phone,
+
+            @Size(max = 160, message = "Organization can be at most 160 characters")
+            String organization,
+
+            @Size(max = 500, message = "About can be at most 500 characters")
+            String about
+    ) {}
+
+    public record PasswordForm(
+            @NotBlank(message = "Enter your current password")
+            String currentPassword,
+
+            @NotBlank(message = "Enter a new password")
+            @Size(min = 6, max = 100, message = "Password must be 6 to 100 characters")
+            String newPassword,
+
+            @NotBlank(message = "Repeat the new password")
+            String confirmPassword
+    ) {}
 }

@@ -6,23 +6,17 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface SeatRepository extends JpaRepository<Seat, Long> {
 
     /**
-     * THE core concurrency-critical query in this project.
-     *
-     * PESSIMISTIC_WRITE issues a `SELECT ... FOR UPDATE` under the hood.
-     * If two transactions call this for the same seatId concurrently, the
-     * second transaction blocks at the database level until the first
-     * commits or rolls back — it does NOT proceed with stale data.
-     *
-     * This is intentionally chosen over optimistic locking (@Version alone)
-     * because for a hold operation we want the second request to WAIT and
-     * then see the correct up-to-date status (and fail cleanly with 409),
-     * rather than racing ahead and failing only at commit time.
+     * Loads the seat with {@code SELECT ... FOR UPDATE}. A second transaction asking
+     * for the same seat blocks until the first commits or rolls back, then sees the
+     * updated status and fails with a conflict instead of acting on stale data.
+     * This is what makes concurrent holds safe.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Seat s where s.id = :seatId")
@@ -30,6 +24,25 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
 
     @Query("select s.session.event.id from Seat s where s.id = :seatId")
     Optional<Long> findEventIdBySeatId(@Param("seatId") Long seatId);
+
+    @Query("select s.session.id from Seat s where s.id = :seatId")
+    Optional<Long> findSessionIdBySeatId(@Param("seatId") Long seatId);
+
+    /** Rows of {event id, seat count} across all sessions of the given events. */
+    @Query("SELECT se.session.event.id, COUNT(se) FROM Seat se "
+            + "WHERE se.session.event.id IN :eventIds GROUP BY se.session.event.id")
+    List<Object[]> countTotalByEventIds(@Param("eventIds") Collection<Long> eventIds);
+
+    /** Rows of {event id, sum of the session price of each seat in the given status}. */
+    @Query("SELECT se.session.event.id, SUM(se.session.price) FROM Seat se "
+            + "WHERE se.session.event.id IN :eventIds AND se.status = :status GROUP BY se.session.event.id")
+    List<Object[]> sumPriceByStatusAndEventIds(@Param("eventIds") Collection<Long> eventIds,
+                                               @Param("status") Seat.SeatStatus status);
+
+    @Query("SELECT se.session.event.id, COUNT(se) FROM Seat se "
+            + "WHERE se.session.event.id IN :eventIds AND se.status = :status GROUP BY se.session.event.id")
+    List<Object[]> countByStatusAndEventIds(@Param("eventIds") Collection<Long> eventIds,
+                                            @Param("status") Seat.SeatStatus status);
 
     List<Seat> findBySessionIdAndStatus(Long sessionId, Seat.SeatStatus status);
 
@@ -52,16 +65,10 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     List<Seat> findBySession_Event_Id(Long eventId);
 
     /**
-     * Stopgap bridge for backward compatibility with the existing SeatController
-     * (/api/v1/events/{eventId}/seats).
-     *
-     * WARNING: This flattens seats across all sessions under the event into a single list.
-     * Since seat coordinates (section, row, seatNumber) are scoped uniquely per session
-     * rather than per event, this list may contain duplicate visual positions from
-     * different sessions without session context.
-     *
-     * Scheduled for replacement in Phase 2 with session-scoped endpoints
-     * (/api/v1/sessions/{sessionId}/seats) or a session-aware DTO.
+     * Kept for {@code /api/v1/events/{eventId}/seats}. It flattens the seats of every
+     * session under the event, and seat coordinates are only unique within a session,
+     * so the same section/row/number can appear more than once. Prefer the
+     * session-scoped endpoint, {@code /api/v1/sessions/{sessionId}/seats}.
      */
     @Deprecated
     default List<Seat> findByEventId(Long eventId) {

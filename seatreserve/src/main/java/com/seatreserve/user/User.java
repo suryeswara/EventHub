@@ -32,6 +32,19 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "full_name", length = 120)
+    private String fullName;
+
+    @Column(length = 30)
+    private String phone;
+
+    /** Organizers only: the company or group that runs the events. */
+    @Column(length = 160)
+    private String organization;
+
+    @Column(length = 500)
+    private String about;
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) createdAt = Instant.now();

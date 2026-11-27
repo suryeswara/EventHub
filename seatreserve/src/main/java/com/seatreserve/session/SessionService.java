@@ -64,10 +64,7 @@ public class SessionService {
         return createSession(eventId, request, null);
     }
 
-    /**
-     * Explicit seat-generation action for a session.
-     * Validates that the sum of seats across all specified sections exactly matches the session's declared capacity.
-     */
+    /** Creates the seat grid for a session. The total across all sections must equal the session's capacity. */
     @Transactional
     public GenerateSeatsResponse generateSeats(Long sessionId, GenerateSeatsRequest request, Long organizerId) {
         Session session = sessionRepository.findById(sessionId)
@@ -120,22 +117,17 @@ public class SessionService {
         return generateSeats(sessionId, request, null);
     }
 
-    /**
-     * Lists sessions for an event with available and total seat counts.
-     * Solves the N+1 query problem by executing single grouped count queries.
-     */
+    /** Lists an event's sessions with seat counts, using two grouped queries rather than one per session. */
     @Transactional(readOnly = true)
     public List<SessionResponse> listSessionsForEvent(Long eventId) {
         if (!eventRepository.existsById(eventId)) {
             throw new NoSuchElementException("Event not found: " + eventId);
         }
 
-        // Single grouped JPQL query for available seats across all sessions of the event
         List<Object[]> availableCounts = seatRepository.countByStatusGroupedBySession(eventId, Seat.SeatStatus.AVAILABLE);
         Map<Long, Long> availableMap = availableCounts.stream()
                 .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
 
-        // Single grouped JPQL query for total seats across all sessions of the event
         List<Object[]> totalCounts = seatRepository.countTotalGroupedBySession(eventId);
         Map<Long, Long> totalMap = totalCounts.stream()
                 .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));

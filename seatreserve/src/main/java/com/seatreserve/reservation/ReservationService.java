@@ -19,7 +19,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,26 +40,64 @@ public class ReservationService {
     @Value("${reservation.hold-ttl-seconds}")
     private long holdTtlSeconds;
 
+    @Value("${reservation.max-seats-per-booking:8}")
+    private int maxSeatsPerBooking;
+
     /**
-     * Attempts to place a temporary hold on a seat.
+     * Places a temporary hold on a seat.
      *
-     * Concurrency story (the reason this project exists):
-     *   findByIdForUpdate() takes a row-level lock (SELECT ... FOR UPDATE)
-     *   on the seat row. If two requests for the SAME seat arrive at the
-     *   same instant, the database itself serializes them — the second
-     *   transaction physically cannot read the seat row until the first
-     *   transaction commits (having flipped status to HELD) or rolls back.
-     *   So the second request always sees the up-to-date status and is
-     *   correctly rejected with 409, instead of racing ahead on stale data.
-     *
-     *   The whole method is one @Transactional boundary, so the lock is
-     *   held for the shortest possible time: acquired at the SELECT,
-     *   released at commit right after the UPDATE + INSERT.
+     * The seat row is read with {@code SELECT ... FOR UPDATE}, so when two requests
+     * race for the same seat the database makes the second one wait. By the time it
+     * reads the row the seat is already HELD and the request is rejected with a
+     * conflict. The lock lives only for this transaction: it is taken at the select
+     * and released at commit, right after the seat update and the reservation insert.
      */
     @Transactional
     public Reservation holdSeat(Long seatId, Long userId) {
-        // Business-rule gate: attendee must be registered for the parent event before holding a seat.
-        // Scalar read executed BEFORE acquiring the pessimistic lock, keeping Seat entity out of the 1st-level cache.
+        Hold hold = createHold(seatId, userId);
+        publishSeatHeld(List.of(hold), userId);
+        return hold.reservation();
+    }
+
+    /**
+     * Holds several seats in one transaction, all or nothing: if any seat is taken, none
+     * of them are held. Seats are locked in ascending id order, so two people grabbing
+     * overlapping sets of seats cannot deadlock each other.
+     *
+     * The number of seats per request, and per user in total, is capped by
+     * {@code reservation.max-seats-per-booking} so one account cannot hoard a session.
+     */
+    @Transactional
+    public List<Reservation> holdSeats(Collection<Long> seatIds, Long userId) {
+        List<Long> ids = seatIds == null
+                ? List.of()
+                : seatIds.stream().filter(Objects::nonNull).distinct().sorted().toList();
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one seat.");
+        }
+        if (ids.size() > maxSeatsPerBooking) {
+            throw new IllegalArgumentException("You can book up to " + maxSeatsPerBooking + " seats at a time.");
+        }
+        long alreadyHeld = reservationRepository.countByUserIdAndStatus(userId, Reservation.Status.PENDING);
+        if (alreadyHeld + ids.size() > maxSeatsPerBooking) {
+            throw new IllegalArgumentException("You already have " + alreadyHeld
+                    + " seat(s) on hold. Pay for them or release them before holding more (limit "
+                    + maxSeatsPerBooking + ").");
+        }
+
+        List<Hold> holds = new ArrayList<>();
+        for (Long seatId : ids) {
+            holds.add(createHold(seatId, userId));
+        }
+        publishSeatHeld(holds, userId);
+        return holds.stream().map(Hold::reservation).toList();
+    }
+
+    private record Hold(Reservation reservation, Seat seat) {}
+
+    private Hold createHold(Long seatId, Long userId) {
+        // The attendee must be registered for the event. Checked before taking the row
+        // lock so a rejected request never holds it.
         Long eventId = seatRepository.findEventIdBySeatId(seatId)
                 .orElseThrow(() -> new NoSuchElementException("Seat not found: " + seatId));
         if (!registrationService.isRegistered(eventId, userId)) {
@@ -91,26 +134,31 @@ public class ReservationService {
         Reservation savedReservation = reservationRepository.save(reservation);
         log.info("Seat hold succeeded: reservationId={}, seatId={}, userId={}, expiresAt={}",
                 savedReservation.getId(), seatId, userId, savedReservation.getExpiresAt());
+        return new Hold(savedReservation, seat);
+    }
 
-        String seatLabel = seat.getSection() + "-" + seat.getRowLabel() + "-" + seat.getSeatNumber();
-        String sessionTitle = seat.getSession() != null ? seat.getSession().getTitle() : "Session";
+    /** One notification per hold request, listing every seat in it. */
+    private void publishSeatHeld(List<Hold> holds, Long userId) {
+        Hold first = holds.get(0);
+        String seatLabels = holds.stream()
+                .map(h -> h.seat().getSection() + "-" + h.seat().getRowLabel() + "-" + h.seat().getSeatNumber())
+                .collect(Collectors.joining(", "));
+        String sessionTitle = first.seat().getSession() != null ? first.seat().getSession().getTitle() : "Session";
         eventPublisher.publishEvent(new SeatHeldEvent(
-                savedReservation.getId(),
+                first.reservation().getId(),
                 userId,
-                seatId,
-                seatLabel,
+                first.seat().getId(),
+                seatLabels,
                 sessionTitle,
-                savedReservation.getHeldAt(),
-                savedReservation.getExpiresAt()
+                first.reservation().getHeldAt(),
+                first.reservation().getExpiresAt()
         ));
-        return savedReservation;
     }
 
     /**
-     * Confirms a pending reservation. Idempotent on the client-supplied key:
-     * a retried request with the same key returns the existing reservation
-     * rather than double-confirming or erroring.
-     * Enforces that the confirming user is the owner of the held reservation.
+     * Confirms a pending reservation. A retry with the same idempotency key returns
+     * the already-confirmed reservation instead of confirming twice. Only the user
+     * who holds the reservation can confirm it.
      */
     @Transactional
     public Reservation confirm(Long reservationId, String clientIdempotencyKey, Long userId) {
@@ -149,8 +197,7 @@ public class ReservationService {
             throw new HoldExpiredException("Hold for reservation " + reservationId + " has expired");
         }
 
-        // Lock the seat row again for the status flip HELD -> BOOKED,
-        // consistent with the same locking discipline used on hold.
+        // Lock the seat again for the HELD -> BOOKED change, as holdSeat does.
         Seat seat = seatRepository.findByIdForUpdate(reservation.getSeat().getId())
                 .orElseThrow(() -> new NoSuchElementException("Seat not found"));
         seat.setStatus(Seat.SeatStatus.BOOKED);
@@ -181,9 +228,8 @@ public class ReservationService {
     }
 
     /**
-     * Atomically marks an expired reservation as EXPIRED and releases its associated seat
-     * back to AVAILABLE within a single database transaction.
-     * Uses pessimistic row locking (SELECT ... FOR UPDATE) via releaseSeat().
+     * Marks an expired reservation EXPIRED and frees its seat in one transaction.
+     * The seat is locked through {@link #releaseSeat(Long)}.
      */
     @Transactional
     public void expireReservationAndReleaseSeat(Long reservationId) {
@@ -197,7 +243,6 @@ public class ReservationService {
         reservation.setStatus(Reservation.Status.EXPIRED);
         reservationRepository.save(reservation);
 
-        // Lock the seat row and release it back to AVAILABLE in the same transaction
         releaseSeat(reservation.getSeat().getId());
 
         log.info("Hold expired by sweep job: reservationId={}, seatId={}, userId={}, expiredAt={}",
@@ -218,6 +263,43 @@ public class ReservationService {
                 sessionTitle,
                 Instant.now()
         ));
+    }
+
+    /**
+     * Cancels a pending hold on behalf of its owner and frees the seat straight away,
+     * instead of leaving it blocked until the expiry sweep runs.
+     */
+    @Transactional
+    public Reservation cancel(Long reservationId, Long userId) {
+        Reservation reservation = reservationRepository.findById(reservationId)
+                .orElseThrow(() -> new NoSuchElementException("Reservation not found: " + reservationId));
+
+        if (userId != null && reservation.getUser() != null && !reservation.getUser().getId().equals(userId)) {
+            log.warn("Reservation cancel denied: user {} tried to cancel reservation {} owned by {}",
+                    userId, reservationId, reservation.getUser().getId());
+            throw new com.seatreserve.common.UnauthorizedReservationException(
+                    "User " + userId + " is not the owner of reservation " + reservationId);
+        }
+
+        if (reservation.getStatus() != Reservation.Status.PENDING) {
+            throw new SeatConflictException(
+                    "Reservation " + reservationId + " is not pending (status: " + reservation.getStatus() + ")");
+        }
+
+        reservation.setStatus(Reservation.Status.CANCELLED);
+        Reservation saved = reservationRepository.save(reservation);
+        releaseSeat(reservation.getSeat().getId());
+        log.info("Hold cancelled by owner: reservationId={}, seatId={}, userId={}",
+                reservationId, reservation.getSeat().getId(), userId);
+        return saved;
+    }
+
+    /** Cancels several holds in one transaction. */
+    @Transactional
+    public void cancelAll(Collection<Long> reservationIds, Long userId) {
+        for (Long id : reservationIds) {
+            cancel(id, userId);
+        }
     }
 
     /** Releases a HELD seat back to AVAILABLE. Used on expiry and cancellation. */

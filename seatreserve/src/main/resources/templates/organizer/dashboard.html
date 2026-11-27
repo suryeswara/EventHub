@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>My events · EventHub</title>
+</head>
+<body>
+<div th:fragment="content">
+    <div class="page-header">
+        <div>
+            <h1>My events</h1>
+            <p class="lede">Events you organize, with sessions, seat sales and registrations at a glance.</p>
+        </div>
+        <a th:href="@{/organizer/events/new}" class="btn btn-primary"><svg class="icon"><use href="#i-plus"/></svg> Create Event</a>
+    </div>
+
+    <div class="card empty" th:if="${events.isEmpty()}">
+        <h3>You haven't created an event yet</h3>
+        <p>Create an event, add sessions, then generate seats so people can book.</p>
+        <a th:href="@{/organizer/events/new}" class="btn btn-primary">Create your first event</a>
+    </div>
+
+    <div class="card table-wrap" th:if="${!events.isEmpty()}">
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Event</th>
+                <th class="right">Sessions</th>
+                <th class="right">Registered</th>
+                <th>Seats</th>
+                <th class="right">Booked</th>
+                <th class="right">Revenue</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="e : ${events}">
+                <td class="title">
+                    <a th:href="@{/events/{id}(id=${e.id})}" th:text="${e.name}">Event</a>
+                    <small th:text="${@fmt.dateTime(e.startTime)} + ' · ' + ${e.venue}">Date · Venue</small>
+                </td>
+                <td class="right num" th:text="${e.sessionCount}">3</td>
+                <td class="right num" th:text="${e.registrations}">12</td>
+                <td>
+                    <span th:if="${e.totalSeats == 0}" class="muted">Not generated</span>
+                    <div th:if="${e.totalSeats > 0}">
+                        <div class="progress" th:classappend="${e.soldOut} ? 'is-full'">
+                            <i th:style="'width:' + ${e.bookedOrHeldSeats * 100 / e.totalSeats} + '%'"></i>
+                        </div>
+                        <small class="muted num"><span th:text="${e.bookedOrHeldSeats}">20</span> of <span th:text="${e.totalSeats}">120</span> taken</small>
+                    </div>
+                </td>
+                <td class="right num" th:text="${stats.get(e.id).bookedSeats}">8</td>
+                <td class="right num" th:text="${@fmt.amount(stats.get(e.id).revenue)}">$392.00</td>
+                <td class="right">
+                    <div class="actions" style="justify-content: flex-end; flex-wrap: nowrap;">
+                        <a th:href="@{/organizer/events/{id}/bookings(id=${e.id})}" class="btn btn-secondary btn-sm">Bookings</a>
+                        <a th:href="@{/events/{id}(id=${e.id})}" class="btn btn-ghost btn-sm">Manage</a>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

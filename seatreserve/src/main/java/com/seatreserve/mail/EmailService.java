@@ -24,10 +24,9 @@ public class EmailService {
     private final TemplateEngine templateEngine;
 
     /**
-     * Listens to PaymentSucceededEvent asynchronously AFTER_COMMIT.
-     * Generates ticket confirmation HTML email.
-     * In dev mode: writes HTML to target/generated-emails/ and logs.
-     * Any failure in email processing is logged and NEVER affects payment success.
+     * Builds the ticket email after a successful payment commits. There is no mail
+     * server configured yet, so the HTML is written to target/generated-emails/.
+     * Failures here are logged and never affect the payment.
      */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -44,7 +43,7 @@ public class EmailService {
             log.info("Ticket confirmation email generated successfully for reservationId={}, emailPreviewLength={}",
                     event.reservationId(), htmlContent.length());
         } catch (Exception ex) {
-            // Explicit non-goal: Failed email send must NEVER roll back payment
+            // The payment has already committed, so a mail failure must not undo it.
             log.error("Failed to generate/send ticket confirmation email for reservationId={}: {}",
                     event.reservationId(), ex.getMessage(), ex);
         }
@@ -52,7 +51,7 @@ public class EmailService {
 
     public String generateTicketConfirmationHtml(PaymentSucceededEvent event) {
         Context context = new Context();
-        context.setVariable("eventName", event.eventName() != null ? event.eventName() : "Conference Event");
+        context.setVariable("eventName", event.eventName() != null ? event.eventName() : "Your event");
         context.setVariable("sessionTitle", event.sessionTitle() != null ? event.sessionTitle() : "Session");
         context.setVariable("seatLabel", event.seatLabel() != null ? event.seatLabel() : "General Admission");
         context.setVariable("reservationId", event.reservationId());

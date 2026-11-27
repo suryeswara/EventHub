@@ -2,82 +2,78 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title>My Reservations — EventHub</title>
+    <title>My reservations · EventHub</title>
 </head>
 <body>
 <div th:fragment="content">
     <div class="page-header">
         <div>
-            <h1>My Session Reservations</h1>
-            <p style="color: var(--text-muted); margin-top: 0.25rem;">
-                View your confirmed tickets and active seat holds.
-            </p>
+            <h1>My reservations</h1>
+            <p class="lede">Tickets you've booked and seats you're still holding.</p>
         </div>
-        <div>
-            <a th:href="@{/events}" class="btn btn-secondary">Browse More Events</a>
-        </div>
+        <a th:href="@{/events}" class="btn btn-secondary">Browse events</a>
     </div>
 
-    <!-- Empty State -->
-    <div th:if="${reservations == null || reservations.isEmpty()}" class="card" style="text-align: center; padding: 4rem 2rem;">
+    <div class="card empty" th:if="${activeHolds.isEmpty() and tickets.isEmpty() and closed.isEmpty()}">
         <h3>No reservations yet</h3>
-        <p style="color: var(--text-muted); margin: 0.5rem 0 1.5rem;">
-            Explore conference sessions and reserve your first seat!
-        </p>
-        <a th:href="@{/events}" class="btn btn-primary">Explore Conferences</a>
+        <p>Register for an event, pick a session and choose a seat. It will show up here.</p>
+        <a th:href="@{/events}" class="btn btn-primary">Find an event</a>
     </div>
 
-    <!-- Reservations List -->
-    <div th:if="${reservations != null && !reservations.isEmpty()}" style="display: flex; flex-direction: column; gap: 1.5rem;">
-        <div th:each="res : ${reservations}" class="card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem;">
+    <section class="res-group" th:if="${!activeHolds.isEmpty()}">
+        <h2>Waiting for payment <span class="badge badge-amber" th:text="${activeHolds.size()}">1</span></h2>
+        <article class="card res" th:each="g : ${activeHolds}">
             <div>
-                <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
-                    <!-- Status Badge -->
-                    <span th:if="${res.status.name() == 'CONFIRMED'}" class="role-tag" style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4);">
-                        ✓ CONFIRMED TICKET
-                    </span>
-                    <span th:if="${res.status.name() == 'PENDING'}" class="role-tag" style="background: rgba(245, 158, 11, 0.2); color: #fde68a; border-color: rgba(245, 158, 11, 0.4);">
-                        ⏳ PENDING HOLD
-                    </span>
-                    <span th:if="${res.status.name() == 'EXPIRED'}" class="role-tag" style="background: rgba(107, 114, 128, 0.2); color: #9ca3af; border-color: rgba(107, 114, 128, 0.4);">
-                        ✕ EXPIRED
-                    </span>
-
-                    <span style="color: var(--text-dim); font-size: 0.85rem;" th:text="'Ref: #' + ${res.id}">Ref: #101</span>
+                <span class="badge badge-amber">On hold</span>
+                <h3 th:text="${g.eventName}">Event</h3>
+                <p th:text="${g.sessionTitle}">Session</p>
+                <div class="meta-list">
+                    <div class="meta"><svg class="icon"><use href="#i-clock"/></svg><span th:text="${@fmt.dateTime(g.startTime)}">Date</span></div>
+                    <div class="meta"><svg class="icon"><use href="#i-pin"/></svg><span th:text="${g.venue}">Venue</span></div>
                 </div>
-
-                <h3 th:text="${res.seat.session.event.name}" style="font-size: 1.3rem;">DevCon 2026</h3>
-                <p style="color: var(--primary); font-weight: 600; margin-top: 0.2rem;" th:text="${res.seat.session.title}">
-                    Kubernetes Workshop
-                </p>
-
-                <div style="display: flex; gap: 1.5rem; margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-muted); flex-wrap: wrap;">
-                    <div>📍 <span th:text="${res.seat.session.event.venue}">Grand Exhibition Center</span></div>
-                    <div>⏰ <span th:text="${res.seat.session.startTime}">09:00 UTC</span></div>
-                    <div>Held At: <span th:text="${res.heldAt}">2026-09-29 12:00</span></div>
-                </div>
+                <div class="chips" style="margin-top: 12px;"><span class="chip" th:each="seat : ${g.seats}" th:text="${seat}">A · 1 · 5</span></div>
             </div>
-
-            <!-- Seat Coordinate Box -->
-            <div style="display: flex; align-items: center; gap: 1.5rem;">
-                <div class="ticket-seat-badge" style="margin: 0; padding: 0.6rem 1.25rem;">
-                    <span style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Seat</span>
-                    <span style="font-size: 1.35rem; font-weight: 800; color: #fff;">
-                        <span th:text="'Sec ' + ${res.seat.section}">Sec A</span> &bull; 
-                        <span th:text="'R' + ${res.seat.rowLabel}">R1</span> &bull; 
-                        <span th:text="'#' + ${res.seat.seatNumber}">#5</span>
-                    </span>
-                </div>
-
-                <!-- Complete Confirmation action if still pending -->
-                <div th:if="${res.status.name() == 'PENDING'}">
-                    <a th:href="@{/reservations/{id}/confirm(id=${res.id})}" class="btn btn-primary btn-sm">
-                        Complete Booking &rarr;
-                    </a>
-                </div>
+            <div class="res-side">
+                <div class="seat-chip"><small>Total</small><b th:text="${@fmt.money(g.total)}">$98.00</b></div>
+                <a th:href="@{/reservations/checkout/{id}(id=${g.sessionId})}" class="btn btn-primary">Complete payment</a>
             </div>
-        </div>
-    </div>
+        </article>
+    </section>
+
+    <section class="res-group" th:if="${!tickets.isEmpty()}">
+        <h2>Tickets <span class="badge badge-ok" th:text="${tickets.size()}">1</span></h2>
+        <article class="card res" th:each="g : ${tickets}">
+            <div>
+                <span class="badge badge-ok"><svg class="icon"><use href="#i-check"/></svg> Confirmed</span>
+                <h3 th:text="${g.eventName}">Event</h3>
+                <p th:text="${g.sessionTitle}">Session</p>
+                <div class="meta-list">
+                    <div class="meta"><svg class="icon"><use href="#i-clock"/></svg><span th:text="${@fmt.dateTime(g.startTime)}">Date</span></div>
+                    <div class="meta"><svg class="icon"><use href="#i-pin"/></svg><span th:text="${g.venue}">Venue</span></div>
+                </div>
+                <div class="chips" style="margin-top: 12px;"><span class="chip" th:each="seat : ${g.seats}" th:text="${seat}">A · 1 · 5</span></div>
+            </div>
+            <div class="res-side">
+                <div class="seat-chip"><small>Paid</small><b th:text="${@fmt.money(g.total)}">$98.00</b></div>
+                <a th:href="@{/sessions/{id}(id=${g.sessionId})}" class="btn btn-secondary">Seat map</a>
+            </div>
+        </article>
+    </section>
+
+    <section class="res-group" th:if="${!closed.isEmpty()}">
+        <h2>Expired or cancelled</h2>
+        <article class="card res is-closed" th:each="r : ${closed}">
+            <div>
+                <span class="badge" th:text="${r.status.name() == 'CANCELLED'} ? 'Cancelled' : 'Expired'">Expired</span>
+                <h3 th:text="${r.seat.session.event.name}">Event</h3>
+                <p th:text="${r.seat.session.title}">Session</p>
+            </div>
+            <div class="res-side">
+                <div class="seat-chip"><small>Seat</small><b th:text="${r.seat.section} + ' · ' + ${r.seat.rowLabel} + ' · ' + ${r.seat.seatNumber}">A · 1 · 5</b></div>
+                <a th:href="@{/sessions/{id}(id=${r.seat.session.id})}" class="btn btn-ghost">Pick another</a>
+            </div>
+        </article>
+    </section>
 </div>
 </body>
 </html>

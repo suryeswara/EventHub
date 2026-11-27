@@ -1,18 +1,18 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title>Access Denied — EventHub</title>
+    <title>Access denied · EventHub</title>
 </head>
 <body>
-<div th:fragment="content">
-    <div class="card" style="max-width: 550px; margin: 4rem auto; text-align: center; padding: 3rem 2rem;">
-        <span style="font-size: 3.5rem; display: block; margin-bottom: 1rem;">🚫</span>
-        <h2>403 — Access Denied</h2>
-        <p style="color: var(--text-muted); margin: 0.75rem 0 2rem;">
-            You do not have permission to access this resource or modify this event.
-        </p>
-        <a th:href="@{/events}" class="btn btn-primary">Return to Events</a>
+<div th:fragment="content" class="error-page">
+    <div class="error-code">403</div>
+    <h1>You can't open this page</h1>
+    <p>Your account doesn't have access to it. If you were signed in a while ago, try signing in again.</p>
+    <div class="actions" style="justify-content: center;">
+        <a th:href="@{/events}" class="btn btn-primary">Browse events</a>
+        <a th:href="@{/login}" class="btn btn-secondary" sec:authorize="isAnonymous()">Sign in</a>
     </div>
 </div>
 </body>

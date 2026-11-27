@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::content})}">
+<head>
+    <title>My profile · EventHub</title>
+</head>
+<body>
+<div th:fragment="content">
+    <section class="card profile-head">
+        <div class="avatar" aria-hidden="true" th:text="${initials}">AB</div>
+        <div class="profile-id">
+            <h1 th:text="${account.fullName != null} ? ${account.fullName} : 'Your profile'">Your profile</h1>
+            <div class="meta"><svg class="icon"><use href="#i-user"/></svg><span th:text="${account.email}">you@example.com</span></div>
+            <div class="profile-badges">
+                <span class="badge badge-gold" th:if="${isOrganizer}">Organizer</span>
+                <span class="badge" th:unless="${isOrganizer}">Customer</span>
+                <span class="muted" th:text="'Member since ' + ${@fmt.date(account.createdAt)}">Member since 1 January 2026</span>
+            </div>
+        </div>
+    </section>
+
+    <div class="stat-grid">
+        <div class="card stat-card" th:each="s : ${stats}">
+            <b class="num" th:text="${s.value}">12</b>
+            <span th:text="${s.label}">Label</span>
+        </div>
+    </div>
+
+    <div class="profile-grid">
+        <form th:action="@{/profile}" th:object="${profileForm}" method="post" class="card card-pad" data-once>
+            <h2>Details</h2>
+            <p class="muted" style="margin: 4px 0 20px;" th:if="${isOrganizer}">Attendees see your name and organization when they book.</p>
+            <p class="muted" style="margin: 4px 0 20px;" th:unless="${isOrganizer}">Organizers of events you book can see this, so they know who is coming.</p>
+
+            <div class="field">
+                <label for="fullName" class="label">Full name</label>
+                <input type="text" id="fullName" th:field="*{fullName}" class="input" th:classappend="${#fields.hasErrors('fullName')} ? 'has-error'" maxlength="120" autocomplete="name">
+                <span class="field-error" th:if="${#fields.hasErrors('fullName')}" th:errors="*{fullName}">Too long</span>
+            </div>
+            <div class="field">
+                <label for="phone" class="label">Phone <span class="muted" style="font-weight: 400;">(optional)</span></label>
+                <input type="tel" id="phone" th:field="*{phone}" class="input" th:classappend="${#fields.hasErrors('phone')} ? 'has-error'" maxlength="30" autocomplete="tel">
+                <span class="field-error" th:if="${#fields.hasErrors('phone')}" th:errors="*{phone}">Invalid phone</span>
+            </div>
+            <div class="field" th:if="${isOrganizer}">
+                <label for="organization" class="label">Organization</label>
+                <input type="text" id="organization" th:field="*{organization}" class="input" th:classappend="${#fields.hasErrors('organization')} ? 'has-error'" maxlength="160">
+                <span class="field-error" th:if="${#fields.hasErrors('organization')}" th:errors="*{organization}">Too long</span>
+            </div>
+            <div class="field">
+                <label for="about" class="label">About <span class="muted" style="font-weight: 400;">(optional)</span></label>
+                <textarea id="about" th:field="*{about}" class="textarea" maxlength="500"></textarea>
+                <span class="field-error" th:if="${#fields.hasErrors('about')}" th:errors="*{about}">Too long</span>
+            </div>
+            <div class="field">
+                <label class="label">Email</label>
+                <input type="email" class="input" th:value="${account.email}" disabled>
+                <span class="hint">Your email is your sign-in and can't be changed here.</span>
+            </div>
+            <button type="submit" class="btn btn-primary">Save profile</button>
+        </form>
+
+        <form th:action="@{/profile/password}" th:object="${passwordForm}" method="post" class="card card-pad" data-once>
+            <h2>Change password</h2>
+            <p class="muted" style="margin: 4px 0 20px;">Use at least 6 characters.</p>
+            <div class="field">
+                <label for="currentPassword" class="label">Current password</label>
+                <input type="password" id="currentPassword" th:field="*{currentPassword}" class="input" th:classappend="${#fields.hasErrors('currentPassword')} ? 'has-error'" autocomplete="current-password">
+                <span class="field-error" th:if="${#fields.hasErrors('currentPassword')}" th:errors="*{currentPassword}">Required</span>
+            </div>
+            <div class="field">
+                <label for="newPassword" class="label">New password</label>
+                <input type="password" id="newPassword" th:field="*{newPassword}" class="input" th:classappend="${#fields.hasErrors('newPassword')} ? 'has-error'" autocomplete="new-password">
+                <span class="field-error" th:if="${#fields.hasErrors('newPassword')}" th:errors="*{newPassword}">Required</span>
+            </div>
+            <div class="field">
+                <label for="confirmPassword" class="label">Repeat new password</label>
+                <input type="password" id="confirmPassword" th:field="*{confirmPassword}" class="input" th:classappend="${#fields.hasErrors('confirmPassword')} ? 'has-error'" autocomplete="new-password">
+                <span class="field-error" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">Required</span>
+            </div>
+            <button type="submit" class="btn btn-secondary">Update password</button>
+        </form>
+    </div>
+</div>
+</body>
+</html>

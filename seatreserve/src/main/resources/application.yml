@@ -30,13 +30,23 @@ spring:
       port: 6379
 
 reservation:
-  hold-ttl-seconds: 300   # 5-minute hold window
-  sweep-interval-ms: 30000 # 30-second background sweep for expired holds
+  hold-ttl-seconds: 300     # how long a held seat is kept before it is released
+  sweep-interval-ms: 30000  # how often expired holds are swept
+  max-seats-per-booking: 8  # most seats one user can hold at the same time
+
+eventhub:
+  # Zone used to show times in the pages and to read the date fields on organizer forms.
+  timezone: UTC
+  cleanup:
+    enabled: true          # delete events once they are over
+    retention-days: 1      # days to keep an event after its last session ended (0 = delete right away)
+    interval-ms: 3600000   # how often to look for finished events
+    initial-delay-ms: 300000
 
 payment:
   gateway:
-    delay-ms: 500         # artificial gateway latency
-    failure-rate: 0.1     # configurable failure rate for demoing both paths (0.1 = 10%)
+    delay-ms: 500         # simulated gateway latency
+    failure-rate: 0.1     # share of payments the simulated gateway declines (0.1 = 10%)
 
 jwt:
   secret: "change-me-in-a-real-env-file-this-is-a-dev-only-secret-value"

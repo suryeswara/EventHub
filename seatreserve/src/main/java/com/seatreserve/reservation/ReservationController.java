@@ -35,11 +35,7 @@ public class ReservationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ReservationResponse.from(reservation));
     }
 
-    /**
-     * Confirmation is strictly gated by payment processing.
-     * ReservationService.confirm() is NOT directly called by the HTTP controller;
-     * only PaymentService.initiatePayment(...) orchestrates confirmation upon gateway success.
-     */
+    /** A reservation is only confirmed through payment; this endpoint never calls confirm() directly. */
     @PostMapping("/reservations/{reservationId}/confirm")
     public ResponseEntity<ReservationResponse> confirm(
             @PathVariable Long reservationId,

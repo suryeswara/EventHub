@@ -2,63 +2,43 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: layout(~{::title}, ~{::content})}">
 <head>
-    <title>Sign In — EventHub</title>
+    <title>Sign in · EventHub</title>
 </head>
 <body>
-<div th:fragment="content">
-    <div class="card form-card">
-        <div style="text-align: center; margin-bottom: 2rem;">
-            <span class="brand-badge" style="margin-bottom: 0.5rem; display: inline-block;">Authentication</span>
-            <h2>Sign In to EventHub</h2>
-            <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.25rem;">
-                Enter your credentials to manage events or reserve seats.
-            </p>
+<div th:fragment="content" class="auth">
+    <div class="card auth-card">
+        <h1>Sign in</h1>
+        <p>Use your EventHub account to register for events and book seats.</p>
+
+        <div th:if="${param.error}" class="alert alert-error" style="margin-top: 20px;" role="alert">
+            <svg class="icon"><use href="#i-alert"/></svg>
+            <span class="alert-body">That email and password don't match. Try again.</span>
+        </div>
+        <div th:if="${param.logout}" class="alert alert-info" style="margin-top: 20px;">
+            <svg class="icon"><use href="#i-info"/></svg>
+            <span class="alert-body">You've been signed out.</span>
         </div>
 
-        <!-- Error Alert -->
-        <div th:if="${param.error}" class="alert alert-error">
-            <span>⚠️</span>
-            <span>Invalid email or password. Please check your credentials and try again.</span>
-        </div>
-
-        <!-- Logout Notice -->
-        <div th:if="${param.logout}" class="alert alert-info">
-            <span>ℹ️</span>
-            <span>You have been logged out safely.</span>
-        </div>
-
-        <!-- Login Form -->
-        <form th:action="@{/login}" method="post">
-            <div class="form-group">
-                <label for="username" class="form-label">Email Address</label>
-                <input type="email" id="username" name="username" class="form-input" 
-                       placeholder="user@seatreserve.dev" required autofocus>
+        <form th:action="@{/login}" method="post" style="margin-top: 24px;" data-once>
+            <div class="field">
+                <label for="username" class="label">Email</label>
+                <input type="email" id="username" name="username" class="input" autocomplete="username" required autofocus>
             </div>
-
-            <div class="form-group">
-                <label for="password" class="form-label">Password</label>
-                <input type="password" id="password" name="password" class="form-input" 
-                       placeholder="••••••••" required>
+            <div class="field">
+                <label for="password" class="label">Password</label>
+                <input type="password" id="password" name="password" class="input" autocomplete="current-password" required>
             </div>
-
-            <div style="margin-top: 1.5rem;">
-                <button type="submit" class="btn btn-primary btn-block btn-lg">
-                    Sign In &rarr;
-                </button>
-            </div>
+            <button type="submit" class="btn btn-primary btn-block btn-lg">Sign in</button>
         </form>
 
-        <!-- Quick Demo Credentials helper box -->
-        <div style="margin-top: 2rem; padding: 1rem; background: rgba(15, 23, 42, 0.8); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-size: 0.8rem; color: var(--text-dim);">
-            <strong style="color: #cbd5e1; display: block; margin-bottom: 0.4rem;">Demo Accounts (Phase 4 BCrypt):</strong>
-            <div>👤 <strong>Organizer:</strong> <code style="color: #a5b4fc;">organizer@seatreserve.dev</code> / <code style="color: #a5b4fc;">password123</code></div>
-            <div style="margin-top: 0.25rem;">🎟️ <strong>Customer:</strong> <code style="color: #6ee7b7;">customer@seatreserve.dev</code> / <code style="color: #6ee7b7;">password123</code></div>
+        <div class="demo-box" th:if="${showDemoAccounts}">
+            <strong>Demo accounts</strong>
+            <div>Organizer: <code>organizer@seatreserve.dev</code></div>
+            <div>Customer: <code>customer@seatreserve.dev</code></div>
+            <div>Password for both: <code>password123</code></div>
         </div>
 
-        <div style="text-align: center; margin-top: 1.5rem; font-size: 0.9rem; color: var(--text-muted);">
-            Don't have an account yet? 
-            <a th:href="@{/register}" style="font-weight: 600;">Create an account</a>
-        </div>
+        <p class="auth-foot">New here? <a th:href="@{/register}">Create an account</a></p>
     </div>
 </div>
 </body>
