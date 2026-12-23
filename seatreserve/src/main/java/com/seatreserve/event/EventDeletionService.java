@@ -2,6 +2,7 @@ package com.seatreserve.event;
 
 import com.seatreserve.common.UnauthorizedOrganizerException;
 import com.seatreserve.notification.Notification;
+import com.seatreserve.payment.GatewayOrderRepository;
 import com.seatreserve.notification.NotificationRepository;
 import com.seatreserve.registration.AttendeeRegistrationRepository;
 import com.seatreserve.reservation.ReservationRepository;
@@ -41,6 +42,7 @@ public class EventDeletionService {
     private final AttendeeRegistrationRepository registrationRepository;
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
+    private final GatewayOrderRepository gatewayOrderRepository;
 
     /** What deleting an event would remove, shown on the confirmation page. */
     public record DeletionImpact(
@@ -147,6 +149,7 @@ public class EventDeletionService {
     }
 
     private void removeWithChildren(Long eventId) {
+        gatewayOrderRepository.deleteAllByEventId(eventId);
         reservationRepository.deleteAllByEventId(eventId);
         eventRepository.deleteById(eventId);
     }

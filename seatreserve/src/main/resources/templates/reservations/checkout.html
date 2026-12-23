@@ -76,7 +76,8 @@
                     <input type="hidden" name="reservationId" th:each="rid : ${holdIds}" th:value="${rid}">
                     <button type="submit" class="btn btn-ghost btn-block">Release all seats</button>
                 </form>
-                <p class="fine">One payment covers every seat. Payments here are simulated, so no real card is charged.</p>
+                <p class="fine" th:if="${hostedPage}">You'll finish on the Demo Pay gateway page. One payment covers every seat, and no real money moves.</p>
+                <p class="fine" th:unless="${hostedPage}">One payment covers every seat. Payments here are simulated, so no real card is charged.</p>
             </div>
 
             <div data-expired-only class="is-hidden">

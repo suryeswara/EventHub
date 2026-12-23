@@ -104,6 +104,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/events/*/register").hasRole("CUSTOMER")
                 .requestMatchers(HttpMethod.POST, "/events/*/seats/*/hold").hasRole("CUSTOMER")
                 .requestMatchers("/reservations/**").hasRole("CUSTOMER")
+                .requestMatchers("/gateway/**").hasRole("CUSTOMER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/events/*/register").hasRole("CUSTOMER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/events/*/seats/*/hold").hasRole("CUSTOMER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/reservations/*/confirm").hasRole("CUSTOMER")

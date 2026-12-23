@@ -150,6 +150,87 @@ public class PaymentService {
         return new CheckoutResult(approved, prepared.total(), "USD", responses);
     }
 
+    /** The payments prepared for a hosted checkout, ready to be sent to the gateway page. */
+    public record HostedCheckout(List<Long> reservationIds, List<Long> paymentIds, BigDecimal total, String currency) {}
+
+    /**
+     * First half of a checkout that happens on the gateway's own page: validates the holds and
+     * creates the pending payments, but does not charge anything yet. The result is settled later by
+     * {@link #finishHostedCheckout}.
+     */
+    public HostedCheckout startHostedCheckout(Collection<Long> reservationIds, Long userId) {
+        List<Long> ids = reservationIds == null
+                ? List.of()
+                : reservationIds.stream().filter(Objects::nonNull).distinct().sorted().toList();
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("There are no seats to pay for.");
+        }
+        String batchKey = "chk_" + UUID.randomUUID();
+
+        PreparedCheckout prepared = transactionTemplate.execute(status -> prepareCheckout(ids, userId, batchKey));
+
+        if (!prepared.expiredReservationIds().isEmpty()) {
+            for (Long expiredId : prepared.expiredReservationIds()) {
+                reservationService.expireReservationAndReleaseSeat(expiredId);
+            }
+            throw new HoldExpiredException("Hold expired for reservation(s) " + prepared.expiredReservationIds());
+        }
+        if (!prepared.alreadyPaid().isEmpty()) {
+            throw new SeatConflictException("These seats are already paid for.");
+        }
+        return new HostedCheckout(prepared.reservationIds(), prepared.paymentIds(), prepared.total(), "USD");
+    }
+
+    /**
+     * Second half of a hosted checkout. When {@code approved}, every payment is marked SUCCEEDED and
+     * every seat confirmed in one transaction. Otherwise the payments are marked FAILED and the holds
+     * are left in place. Calling it again for payments that already succeeded changes nothing.
+     */
+    public CheckoutResult finishHostedCheckout(List<Long> reservationIds, List<Long> paymentIds, Long userId,
+                                               boolean approved, String reason) {
+        return transactionTemplate.execute(status -> {
+            List<Payment> payments = paymentRepository.findAllById(paymentIds);
+            if (payments.size() != paymentIds.size()) {
+                throw new NoSuchElementException("Payment not found in " + paymentIds);
+            }
+            for (Payment p : payments) {
+                var owner = p.getReservation().getUser();
+                if (userId != null && owner != null && !owner.getId().equals(userId)) {
+                    throw new UnauthorizedReservationException(
+                            "User " + userId + " is not the owner of reservation " + p.getReservation().getId());
+                }
+            }
+            BigDecimal total = payments.stream().map(Payment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (payments.stream().allMatch(p -> p.getStatus() == Payment.Status.SUCCEEDED)) {
+                return new CheckoutResult(true, total, "USD", payments.stream().map(PaymentResponse::from).toList());
+            }
+
+            List<Reservation> reservations = new ArrayList<>(reservationRepository.findAllByIdWithDetails(reservationIds));
+            reservations.sort(java.util.Comparator.comparing(Reservation::getId));
+            Set<String> sessionTitles = new LinkedHashSet<>();
+            Set<String> eventNames = new LinkedHashSet<>();
+            List<String> seatLabels = new ArrayList<>();
+            for (Reservation r : reservations) {
+                var seat = r.getSeat();
+                sessionTitles.add(seat.getSession().getTitle());
+                eventNames.add(seat.getSession().getEvent().getName());
+                seatLabels.add(seat.getSection() + "-" + seat.getRowLabel() + "-" + seat.getSeatNumber());
+            }
+            String email = !reservations.isEmpty() && reservations.get(0).getUser() != null
+                    && reservations.get(0).getUser().getEmail() != null
+                    ? reservations.get(0).getUser().getEmail()
+                    : "customer@example.com";
+
+            PreparedCheckout prepared = new PreparedCheckout(reservationIds, paymentIds, total,
+                    String.join(", ", eventNames), String.join(", ", sessionTitles),
+                    String.join(", ", seatLabels), email, List.of(), List.of());
+            List<PaymentResponse> responses = approved
+                    ? completeCheckout(prepared, userId)
+                    : failCheckout(prepared, userId, reason == null ? "Payment was not completed" : reason);
+            return new CheckoutResult(approved, total, "USD", responses);
+        });
+    }
+
     private PreparedCheckout prepareCheckout(List<Long> ids, Long userId, String batchKey) {
         List<Reservation> reservations = new ArrayList<>(reservationRepository.findAllByIdWithDetails(ids));
         if (reservations.size() != ids.size()) {

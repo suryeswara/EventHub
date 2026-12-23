@@ -46,7 +46,9 @@ eventhub:
 payment:
   gateway:
     delay-ms: 500         # simulated gateway latency
-    failure-rate: 0.1     # share of payments the simulated gateway declines (0.1 = 10%)
+    failure-rate: 0.1     # share of payments the inline simulated gateway declines (0.1 = 10%)
+    hosted-page: true     # web checkout redirects to the demo gateway page; false charges instantly
+    secret: "demo-gateway-signing-secret-change-me"   # signs the gateway's result for the shop
 
 jwt:
   secret: "change-me-in-a-real-env-file-this-is-a-dev-only-secret-value"

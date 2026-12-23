@@ -5,6 +5,9 @@ import com.seatreserve.event.EventDeletionService;
 import com.seatreserve.event.EventRepository;
 import com.seatreserve.notification.Notification;
 import com.seatreserve.notification.NotificationRepository;
+import com.seatreserve.payment.DemoGatewayService;
+import com.seatreserve.payment.GatewayOrder;
+import com.seatreserve.payment.GatewayOrderRepository;
 import com.seatreserve.reservation.Reservation;
 import com.seatreserve.reservation.ReservationRepository;
 import com.seatreserve.seat.Seat;
@@ -83,6 +86,12 @@ class WebFrontendIntegrationTest {
 
     @Autowired
     private EventDeletionService eventDeletionService;
+
+    @Autowired
+    private GatewayOrderRepository gatewayOrderRepository;
+
+    @Autowired
+    private DemoGatewayService demoGatewayService;
 
     @Autowired
     private com.seatreserve.payment.PaymentGatewayService paymentGatewayService;
@@ -480,31 +489,234 @@ class WebFrontendIntegrationTest {
                 .isZero();
     }
 
-    @Test
-    @DisplayName("One checkout request pays for every held seat and books them all")
-    void multiSeatCheckout_booksEverySeat() throws Exception {
+    // ==========================================
+    // Hosted demo payment gateway
+    // ==========================================
+
+    /** Holds two seats for the customer and returns their reservations. */
+    private List<Reservation> holdTwoSeats() {
         releaseLeftoverHolds();
         registrationService.registerForEvent(testEvent.getId(), customer.getId());
         Seat a = newSeat(1);
         Seat b = newSeat(2);
-        List<Reservation> holds = reservationService.holdSeats(List.of(a.getId(), b.getId()), customer.getId());
+        return reservationService.holdSeats(List.of(a.getId(), b.getId()), customer.getId());
+    }
 
-        mockMvc.perform(post("/reservations/checkout/" + testSession.getId())
-                        .with(user(customerDetails))
-                        .with(csrf())
-                        .param("reservationId",
-                                holds.get(0).getId().toString(), holds.get(1).getId().toString()))
+    /** Presses Pay on the checkout page and returns the id of the gateway order it opened. */
+    private String startGatewayOrder(List<Reservation> holds) throws Exception {
+        var request = post("/reservations/checkout/" + testSession.getId())
+                .with(user(customerDetails))
+                .with(csrf());
+        for (Reservation hold : holds) {
+            request = request.param("reservationId", hold.getId().toString());
+        }
+        String redirect = mockMvc.perform(request)
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/gateway/checkout/order_*"))
+                .andReturn().getResponse().getRedirectedUrl();
+        return redirect.substring(redirect.lastIndexOf('/') + 1);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions payAtGateway(String orderId, String... fields) throws Exception {
+        var request = post("/gateway/checkout/" + orderId + "/pay")
+                .with(user(customerDetails))
+                .with(csrf());
+        for (int i = 0; i < fields.length; i += 2) {
+            request = request.param(fields[i], fields[i + 1]);
+        }
+        return mockMvc.perform(request);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions callback(String orderId, String status, String paymentId, String signature) throws Exception {
+        return mockMvc.perform(post("/reservations/checkout/" + testSession.getId() + "/gateway-callback")
+                .with(user(customerDetails))
+                .with(csrf())
+                .param("orderId", orderId)
+                .param("status", status)
+                .param("gatewayPaymentId", paymentId == null ? "" : paymentId)
+                .param("signature", signature == null ? "" : signature));
+    }
+
+    private void assertHolds(List<Reservation> holds, Reservation.Status expected) {
+        for (Reservation hold : holds) {
+            assertThat(reservationRepository.findById(hold.getId()).orElseThrow().getStatus()).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    @DisplayName("Pay opens a gateway order instead of charging straight away")
+    void pay_opensGatewayPage() throws Exception {
+        List<Reservation> holds = holdTwoSeats();
+        String orderId = startGatewayOrder(holds);
+
+        assertHolds(holds, Reservation.Status.PENDING);
+        assertThat(gatewayOrderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(GatewayOrder.Status.CREATED);
+
+        mockMvc.perform(get("/gateway/checkout/" + orderId).with(user(customerDetails)))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Payment options")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(orderId)));
+    }
+
+    @Test
+    @DisplayName("Paying with the success UPI id books every seat once the shop verifies the signed result")
+    void gateway_successBooksEverySeat() throws Exception {
+        List<Reservation> holds = holdTwoSeats();
+        String orderId = startGatewayOrder(holds);
+
+        payAtGateway(orderId, "method", "upi", "upiId", "success@demo")
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Payment successful")));
+
+        // Paid at the gateway, but nothing is confirmed until the shop has verified the result.
+        assertHolds(holds, Reservation.Status.PENDING);
+        GatewayOrder paid = gatewayOrderRepository.findById(orderId).orElseThrow();
+        assertThat(paid.getStatus()).isEqualTo(GatewayOrder.Status.PAID);
+
+        callback(orderId, "success", paid.getGatewayPaymentId(), demoGatewayService.signatureFor(paid))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/reservations/my"));
 
+        assertHolds(holds, Reservation.Status.CONFIRMED);
+        assertThat(gatewayOrderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(GatewayOrder.Status.COMPLETED);
+
+        // Sending the same result again changes nothing.
+        callback(orderId, "success", paid.getGatewayPaymentId(), demoGatewayService.signatureFor(paid))
+                .andExpect(redirectedUrl("/reservations/my"));
+        assertHolds(holds, Reservation.Status.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("A declined card keeps the order open so the customer can try again")
+    void gateway_declinedCardCanRetry() throws Exception {
+        List<Reservation> holds = holdTwoSeats();
+        String orderId = startGatewayOrder(holds);
+
+        payAtGateway(orderId, "method", "card", "cardNumber", "4000 0000 0000 0002",
+                "cardExpiry", "12 / 39", "cardCvv", "123", "cardName", "Test Customer")
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("declined by the bank")));
+
+        GatewayOrder order = gatewayOrderRepository.findById(orderId).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(GatewayOrder.Status.CREATED);
+        assertThat(order.getAttempts()).isEqualTo(1);
+        assertHolds(holds, Reservation.Status.PENDING);
+
+        payAtGateway(orderId, "method", "card", "cardNumber", "4111 1111 1111 1111",
+                "cardExpiry", "12 / 39", "cardCvv", "123", "cardName", "Test Customer")
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Payment successful")));
+        assertThat(gatewayOrderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(GatewayOrder.Status.PAID);
+    }
+
+    @Test
+    @DisplayName("Only the test values are accepted: a real-looking card number is refused and not recorded as an attempt")
+    void gateway_refusesNonTestCard() throws Exception {
+        List<Reservation> holds = holdTwoSeats();
+        String orderId = startGatewayOrder(holds);
+
+        payAtGateway(orderId, "method", "card", "cardNumber", "4242 4242 4242 4242",
+                "cardExpiry", "12 / 39", "cardCvv", "123", "cardName", "Someone")
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("This is a test gateway")));
+
+        GatewayOrder order = gatewayOrderRepository.findById(orderId).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(GatewayOrder.Status.CREATED);
+        assertThat(order.getAttempts()).isZero();
+        assertHolds(holds, Reservation.Status.PENDING);
+    }
+
+    @Test
+    @DisplayName("Cancelling at the gateway sends the customer back with the seats still on hold")
+    void gateway_cancelKeepsHolds() throws Exception {
+        List<Reservation> holds = holdTwoSeats();
+        String orderId = startGatewayOrder(holds);
+
+        mockMvc.perform(post("/gateway/checkout/" + orderId + "/cancel").with(user(customerDetails)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Payment cancelled")));
+
+        callback(orderId, "cancelled", null, null)
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/reservations/checkout/" + testSession.getId()))
+                .andExpect(flash().attributeExists("errorMessage"));
+
+        assertHolds(holds, Reservation.Status.PENDING);
+        assertThat(gatewayOrderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(GatewayOrder.Status.CLOSED);
+    }
+
+    @Test
+    @DisplayName("A forged 'success' callback is rejected and books nothing")
+    void gateway_forgedCallbackIsRejected() throws Exception {
+        List<Reservation> holds = holdTwoSeats();
+        String orderId = startGatewayOrder(holds);
+
+        // The order was never paid.
+        callback(orderId, "success", "pay_forged0000000", "not-a-real-signature")
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/reservations/checkout/" + testSession.getId()))
+                .andExpect(flash().attributeExists("errorMessage"));
+        assertHolds(holds, Reservation.Status.PENDING);
+
+        // The order was paid, but the signature is wrong.
+        payAtGateway(orderId, "method", "upi", "upiId", "success@demo").andExpect(status().isOk());
+        GatewayOrder paid = gatewayOrderRepository.findById(orderId).orElseThrow();
+        callback(orderId, "success", paid.getGatewayPaymentId(), "0".repeat(64))
+                .andExpect(redirectedUrl("/reservations/checkout/" + testSession.getId()));
+        assertHolds(holds, Reservation.Status.PENDING);
+    }
+
+    @Test
+    @DisplayName("An order can only be opened by the customer it belongs to")
+    void gateway_orderBelongsToOneCustomer() throws Exception {
+        List<Reservation> holds = holdTwoSeats();
+        String orderId = startGatewayOrder(holds);
+        User stranger = newCustomer();
+
+        mockMvc.perform(get("/gateway/checkout/" + orderId).with(user(AppUserDetails.from(stranger))))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/gateway/checkout/" + orderId + "/pay")
+                        .with(user(AppUserDetails.from(stranger)))
+                        .with(csrf())
+                        .param("method", "upi").param("upiId", "success@demo"))
+                .andExpect(status().isNotFound());
+        assertThat(gatewayOrderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(GatewayOrder.Status.CREATED);
+    }
+
+    @Test
+    @DisplayName("If the hold runs out while the customer is paying, the payment is refunded and nothing is booked")
+    void gateway_holdExpiresWhilePaying() throws Exception {
+        List<Reservation> holds = holdTwoSeats();
+        String orderId = startGatewayOrder(holds);
+        payAtGateway(orderId, "method", "upi", "upiId", "success@demo").andExpect(status().isOk());
+        GatewayOrder paid = gatewayOrderRepository.findById(orderId).orElseThrow();
+
+        for (Reservation hold : holds) {
+            Reservation stored = reservationRepository.findById(hold.getId()).orElseThrow();
+            stored.setExpiresAt(Instant.now().minusSeconds(5));
+            reservationRepository.save(stored);
+        }
+
+        callback(orderId, "success", paid.getGatewayPaymentId(), demoGatewayService.signatureFor(paid))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/sessions/" + testSession.getId()))
+                .andExpect(flash().attributeExists("errorMessage"));
+
         for (Reservation hold : holds) {
             assertThat(reservationRepository.findById(hold.getId()).orElseThrow().getStatus())
-                    .isEqualTo(Reservation.Status.CONFIRMED);
+                    .isNotEqualTo(Reservation.Status.CONFIRMED);
         }
-        for (Seat seat : List.of(a, b)) {
-            assertThat(seatRepository.findById(seat.getId()).orElseThrow().getStatus())
-                    .isEqualTo(Seat.SeatStatus.BOOKED);
-        }
+        GatewayOrder closed = gatewayOrderRepository.findById(orderId).orElseThrow();
+        assertThat(closed.getStatus()).isEqualTo(GatewayOrder.Status.CLOSED);
+        assertThat(closed.getFailureReason()).contains("Refunded");
+
+        // The paid page is not shown again for a refunded order.
+        mockMvc.perform(get("/gateway/checkout/" + orderId).with(user(customerDetails)))
+                .andExpect(status().is3xxRedirection());
     }
 
     @Test

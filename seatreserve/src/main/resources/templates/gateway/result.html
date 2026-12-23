@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Demo Pay · Payment status</title>
+    <script>document.documentElement.className = 'js';</script>
+    <link rel="stylesheet" th:href="@{/css/gateway.css}">
+    <script th:src="@{/js/gateway.js}" defer></script>
+</head>
+<body class="gw">
+<div class="gw-testbar">TEST MODE &middot; This is a demo gateway. No real money moves.</div>
+
+<main class="gw-shell">
+    <div class="gw-result" data-gw-result th:attr="data-outcome=${outcome}">
+
+        <div class="gw-stage gw-processing">
+            <div class="gw-spinner" aria-hidden="true"></div>
+            <h1>Processing your payment</h1>
+            <p>Please don't close or refresh this page.</p>
+        </div>
+
+        <div class="gw-stage gw-done">
+            <div class="gw-badge gw-badge-ok" th:if="${outcome == 'success'}" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </div>
+            <div class="gw-badge gw-badge-off" th:if="${outcome != 'success'}" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </div>
+
+            <h1 th:text="${outcome == 'success'} ? 'Payment successful' : 'Payment cancelled'">Payment successful</h1>
+            <p th:if="${outcome == 'success'}" class="gw-big" th:text="${@fmt.amount(order.amount)}">$98.00</p>
+
+            <dl class="gw-receipt">
+                <div><dt>Order ID</dt><dd><code th:text="${order.id}">order_abc123</code></dd></div>
+                <div th:if="${outcome == 'success'}"><dt>Payment ID</dt><dd><code th:text="${order.gatewayPaymentId}">pay_xyz789</code></dd></div>
+                <div th:if="${outcome == 'success' and order.method != null}"><dt>Method</dt><dd th:text="${order.method}">CARD</dd></div>
+            </dl>
+
+            <p class="gw-note" th:if="${outcome == 'success'}">Taking you back to EventHub to confirm your seats&hellip;</p>
+            <p class="gw-note" th:unless="${outcome == 'success'}">No money was taken. Taking you back to EventHub&hellip;</p>
+
+            <form th:action="@{/reservations/checkout/{sid}/gateway-callback(sid=${order.sessionId})}" method="post" data-gw-return>
+                <input type="hidden" name="orderId" th:value="${order.id}">
+                <input type="hidden" name="status" th:value="${outcome}">
+                <input type="hidden" name="gatewayPaymentId" th:value="${order.gatewayPaymentId}">
+                <input type="hidden" name="signature" th:value="${signature}">
+                <button type="submit" class="gw-pay">Return to EventHub</button>
+            </form>
+        </div>
+
+        <footer class="gw-foot gw-foot-center">
+            <p>Secured by <b>Demo Pay</b> &middot; payments here are simulated</p>
+        </footer>
+    </div>
+</main>
+</body>
+</html>

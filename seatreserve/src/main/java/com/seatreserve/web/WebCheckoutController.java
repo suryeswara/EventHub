@@ -6,6 +6,8 @@ import com.seatreserve.common.SeatConflictException;
 import com.seatreserve.common.UnauthorizedReservationException;
 import com.seatreserve.event.EventDtos.EventResponse;
 import com.seatreserve.event.EventService;
+import com.seatreserve.payment.GatewayOrder;
+import com.seatreserve.payment.HostedCheckoutService;
 import com.seatreserve.payment.PaymentService;
 import com.seatreserve.payment.PaymentService.CheckoutResult;
 import com.seatreserve.reservation.Reservation;
@@ -17,6 +19,7 @@ import com.seatreserve.session.SessionDtos.SessionResponse;
 import com.seatreserve.session.SessionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -46,6 +49,11 @@ public class WebCheckoutController {
     private final SessionService sessionService;
     private final EventService eventService;
     private final SeatRepository seatRepository;
+    private final HostedCheckoutService hostedCheckoutService;
+
+    /** When true, Pay sends the customer to the demo gateway page; when false the charge happens instantly. */
+    @Value("${payment.gateway.hosted-page:true}")
+    private boolean hostedPage;
 
     @PostMapping("/reservations/hold")
     public String holdSeats(
@@ -111,6 +119,7 @@ public class WebCheckoutController {
                 .toList();
 
         BigDecimal price = session.price() != null ? session.price() : BigDecimal.ZERO;
+        model.addAttribute("hostedPage", hostedPage);
         model.addAttribute("eventSession", session);
         model.addAttribute("event", event);
         model.addAttribute("holds", holds);
@@ -132,6 +141,10 @@ public class WebCheckoutController {
             return "redirect:/sessions/" + sessionId;
         }
         try {
+            if (hostedPage) {
+                GatewayOrder order = hostedCheckoutService.start(sessionId, reservationIds, userDetails.getId());
+                return "redirect:/gateway/checkout/" + order.getId();
+            }
             CheckoutResult result = paymentService.initiateCheckout(reservationIds, userDetails.getId());
             if (result.succeeded()) {
                 int seats = result.payments().size();
@@ -152,6 +165,43 @@ public class WebCheckoutController {
             return "redirect:/sessions/" + sessionId;
         } catch (SeatConflictException ex) {
             log.info("Checkout refused for user {}: {}", userDetails.getId(), ex.getMessage());
+            redirectAttributes.addFlashAttribute("errorMessage", "Some of these seats can no longer be paid for.");
+            return "redirect:/reservations/my";
+        }
+    }
+
+    /** Where the demo gateway sends the customer back, with a signed result. */
+    @PostMapping("/reservations/checkout/{sessionId}/gateway-callback")
+    public String gatewayCallback(
+            @PathVariable Long sessionId,
+            @RequestParam String orderId,
+            @RequestParam String status,
+            @RequestParam(required = false) String gatewayPaymentId,
+            @RequestParam(required = false) String signature,
+            @AuthenticationPrincipal AppUserDetails userDetails,
+            RedirectAttributes redirectAttributes
+    ) {
+        try {
+            CheckoutResult result = hostedCheckoutService.complete(
+                    orderId, userDetails.getId(), status, gatewayPaymentId, signature);
+            if (result.succeeded()) {
+                redirectAttributes.addFlashAttribute("successMessage", "Payment received. Your tickets are confirmed.");
+                return "redirect:/reservations/my";
+            }
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "The payment was not completed. Your seats are still on hold, so you can try again before the timer runs out.");
+            return "redirect:/reservations/checkout/" + sessionId;
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+            return "redirect:/reservations/checkout/" + sessionId;
+        } catch (UnauthorizedReservationException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Access denied: you can't pay for someone else's reservation.");
+            return "redirect:/reservations/my";
+        } catch (HoldExpiredException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Your hold ran out before the payment was settled. The payment was refunded and the seats have been released.");
+            return "redirect:/sessions/" + sessionId;
+        } catch (SeatConflictException ex) {
             redirectAttributes.addFlashAttribute("errorMessage", "Some of these seats can no longer be paid for.");
             return "redirect:/reservations/my";
         }
