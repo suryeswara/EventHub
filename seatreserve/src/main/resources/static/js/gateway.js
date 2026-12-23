@@ -65,6 +65,21 @@
     var handle = window.setInterval(tick, 1000);
     if (expires) { tick(); }
 
+    // Keep inactive method panels disabled so shared field names (like testResult) never collide.
+    var syncPanels = function () {
+      $$('.gw-method', checkout).forEach(function (methodBox) {
+        var radio = $('input[name="method"]', methodBox);
+        var active = !!(radio && radio.checked);
+        $$('.gw-panel input, .gw-panel select, .gw-panel textarea', methodBox).forEach(function (el) {
+          el.disabled = !active;
+        });
+      });
+    };
+    $$('input[name="method"]', checkout).forEach(function (radio) {
+      radio.addEventListener('change', syncPanels);
+    });
+    syncPanels();
+
     // One submit only.
     if (form) {
       form.addEventListener('submit', function () {

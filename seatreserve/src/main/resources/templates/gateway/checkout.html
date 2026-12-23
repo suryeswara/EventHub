@@ -4,8 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
+    <meta name="color-scheme" content="light dark">
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('eventhub-theme');
+                if (t !== 'light' && t !== 'dark') {
+                    t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+            document.documentElement.className = 'js';
+        })();
+    </script>
     <title>Demo Pay · Secure checkout</title>
-    <script>document.documentElement.className = 'js';</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Playfair+Display:wght@500;600;700&amp;display=swap" rel="stylesheet">
     <link rel="stylesheet" th:href="@{/css/gateway.css}">
     <script th:src="@{/js/gateway.js}" defer></script>
 </head>
@@ -17,7 +32,10 @@
 
         <aside class="gw-side">
             <div class="gw-merchant">
-                <span class="gw-logo" aria-hidden="true">E</span>
+                <svg class="gw-logo" viewBox="0 0 28 28" aria-hidden="true">
+                    <rect width="28" height="28" rx="7" fill="#d4af37"/>
+                    <path d="M8 9.5h12M8 14h12M8 18.5h7" stroke="#0a0a0b" stroke-width="2.2" stroke-linecap="round"/>
+                </svg>
                 <div>
                     <strong>EventHub</strong>
                     <small>Ticket booking</small>
