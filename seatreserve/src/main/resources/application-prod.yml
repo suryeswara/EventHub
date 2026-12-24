@@ -1,10 +1,35 @@
-# Production Logging & JPA Profile
+# Production Configuration (Render + Supabase/Postgres + Upstash/Redis)
+server:
+  port: ${PORT:8080}
+
 spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      ssl:
+        enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}
+
   jpa:
     show-sql: false
     properties:
       hibernate:
         format_sql: false
+
+jwt:
+  secret: ${JWT_SECRET}
+
+payment:
+  gateway:
+    secret: ${PAYMENT_GATEWAY_SECRET}
 
 logging:
   level:
